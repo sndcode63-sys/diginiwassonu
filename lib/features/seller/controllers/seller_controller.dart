@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import '../models/seller_home_feed_model.dart';
 import '../models/seller_model.dart';
+import '../models/seller_insights_model.dart';
 import '../../buyer/models/buyer_dashboard_model.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/services/location_service.dart';
@@ -225,6 +226,35 @@ class SellerController extends GetxController with WidgetsBindingObserver {
   // deltas) straight from live data without re-fetching.
   final RxList<Map<String, dynamic>> sellerLeads = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> sellerVisits = <Map<String, dynamic>>[].obs;
+
+  // Canonical Seller Insights counts (GET /v1/sellers/me/insights).
+  final Rxn<SellerInsightsModel> sellerInsights = Rxn<SellerInsightsModel>();
+  final RxBool isInsightsLoading = false.obs;
+  final RxString insightsError = ''.obs;
+  final RxString insightsPeriod = '30d'.obs;
+  int _insightsRequestSeq = 0;
+
+  /// Loads canonical seller counts for the selected period. On failure the
+  /// previous counts are cleared so the UI can show failure, not zero.
+  Future<void> loadSellerInsights({String? period, bool silent = false}) async {
+    final p = period ?? insightsPeriod.value;
+    insightsPeriod.value = p;
+    final seq = ++_insightsRequestSeq;
+    if (!silent) isInsightsLoading.value = true;
+    insightsError.value = '';
+    try {
+      final result = await _repository.getSellerInsights(period: p);
+      if (seq != _insightsRequestSeq) return;
+      sellerInsights.value = result;
+    } catch (e) {
+      if (seq != _insightsRequestSeq) return;
+      sellerInsights.value = null;
+      insightsError.value = 'Could not load insights right now.';
+      debugPrint('⚠️ Seller Insights fetch notice: $e');
+    } finally {
+      if (seq == _insightsRequestSeq) isInsightsLoading.value = false;
+    }
+  }
 
   /// Returns the assigned partner name across seller properties or null
   String? get assignedPartnerName {

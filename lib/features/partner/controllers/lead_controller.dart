@@ -63,7 +63,11 @@ class LeadController extends GetxController {
 
       lastLead.value = result.data;
       submitMessage.value = result.message;
-      isDuplicate.value = result.duplicate ?? false;
+      final lowerResultMsg = (result.message ?? '').toLowerCase();
+      isDuplicate.value = (result.duplicate ?? false) ||
+          lowerResultMsg.contains('already exists') ||
+          lowerResultMsg.contains('duplicate') ||
+          lowerResultMsg.contains('already inquired');
 
       if (result.success == false) {
         submitError.value = result.message ?? 'Could not send your request. Please try again.';
@@ -75,7 +79,11 @@ class LeadController extends GetxController {
       submitError.value = msg;
       submitMessage.value = msg;
       final data = e.response?.data;
-      if (data is Map && data['duplicate'] == true) {
+      final lowerMsg = msg.toLowerCase();
+      if ((data is Map && data['duplicate'] == true) ||
+          lowerMsg.contains('already exists') ||
+          lowerMsg.contains('duplicate') ||
+          lowerMsg.contains('already inquired')) {
         isDuplicate.value = true;
       }
       return false;

@@ -2,7 +2,6 @@ import '../../../core/config/app_config.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:diginiwas/features/buyer/presentation/save_properties_screen.dart';
 import 'package:diginiwas/features/buyer/presentation/buyer_profile_screen.dart';
@@ -22,6 +21,7 @@ import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/app_utils.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -418,39 +418,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadPinIcon() async {
     try {
-      const size = 84.0;
-      final rec = ui.PictureRecorder();
-      final c = Canvas(rec);
-      const center = Offset(size / 2, size / 2);
-      c.drawCircle(
-        center.translate(0, 3),
-        size / 2 - 2,
-        Paint()
-          ..color = const Color(0x4010222B)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
-      c.drawCircle(center, size / 2 - 2,
-          Paint()..color = Colors.white..isAntiAlias = true);
-      c.drawCircle(center, size / 2 - 10,
-          Paint()..color = _green..isAntiAlias = true);
-      final tp = TextPainter(
-        textDirection: TextDirection.ltr,
-        text: TextSpan(
-          text: String.fromCharCode(Icons.home_outlined.codePoint),
-          style: TextStyle(
-            fontSize: 38,
-            fontFamily: Icons.home_outlined.fontFamily,
-            package: Icons.home_outlined.fontPackage,
-            color: Colors.white,
-          ),
-        ),
-      )..layout();
-      tp.paint(c, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
-      final img = await rec.endRecording().toImage(size.toInt(), size.toInt());
-      final bd = await img.toByteData(format: ui.ImageByteFormat.png);
-      if (bd == null || !mounted) return;
-      // ignore: deprecated_member_use
-      setState(() => _pinIcon = BitmapDescriptor.fromBytes(Uint8List.view(bd.buffer)));
+      final icon = await MapMarkerIconHelper.getPropertyMarkerIcon(size: 86);
+      if (!mounted) return;
+      setState(() => _pinIcon = icon);
     } catch (_) {}
   }
 
@@ -2145,7 +2115,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     void openMap() => Get.toNamed(AppRoutes.mapView);
 
-    return Padding(
+    return _KeepAliveBox(
+      child: Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
       child: Container(
         height: 205.h,
@@ -2237,6 +2208,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -4494,5 +4466,26 @@ class _AiFab extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _KeepAliveBox extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveBox({required this.child});
+
+  @override
+  State<_KeepAliveBox> createState() => _KeepAliveBoxState();
+}
+
+class _KeepAliveBoxState extends State<_KeepAliveBox>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/routes/app_routes.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../features/partner/controllers/partner_home_controller.dart';
 import '../../../features/partner/models/partner_models.dart';
@@ -159,62 +160,22 @@ class _PartnerTeamScreenState extends State<PartnerTeamScreen> {
         _idBackPath = null;
       });
 
-      final subAgentId = (created['_id'] ?? created['id'] ?? '').toString();
+      final subAgentId = (created['applicationId'] ??
+              created['applicationMongoId'] ??
+              created['_id'] ??
+              created['id'] ??
+              '')
+          .toString();
       if (mounted && subAgentId.isNotEmpty) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-            title: Text('Sub-Agent Application Created', style: PartnerText.title(15)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Email OTP has been sent to the applicant. Share this Application ID with them to verify Email & Phone:',
-                  style: PartnerText.body(12, color: PartnerColors.textSecondary),
-                ),
-                SizedBox(height: 10.h),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F6F5),
-                    borderRadius: BorderRadius.circular(8.r),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SelectableText(
-                          subAgentId,
-                          style: PartnerText.title(12),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Copy Application ID',
-                        icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF0A5C4A)),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: subAgentId));
-                          AppToast.success(ctx, 'Application ID copied');
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0A5C4A),
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Done'),
-              ),
-            ],
-          ),
+        await Get.toNamed(
+          AppRoutes.subAgentVerification,
+          arguments: {
+            'applicationId': subAgentId,
+            'email': email,
+            'phone': phone,
+          },
         );
+        if (mounted) c.loadTeam();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -456,19 +417,80 @@ class _PartnerTeamScreenState extends State<PartnerTeamScreen> {
                     style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold)),
                 SizedBox(height: 8.h),
                 ...pendingMembers.map((m) {
+                  final appId = asString(m['applicationId']) ??
+                      asString(m['applicationMongoId']) ??
+                      asString(m['_id']) ??
+                      asString(m['id']) ??
+                      '';
                   final name = asString(m['name']) ?? 'Sub-Agent';
                   final status = asString(m['applicationStatus']) ?? asString(m['status']) ?? 'Pending';
-                  final sub = asString(m['phone']) ?? asString(m['email']) ?? '';
+                  final email = asString(m['email']) ?? '';
+                  final phone = asString(m['phone']) ?? '';
+                  final sub = phone.isNotEmpty ? phone : email;
+                  final emailVerified = m['emailVerification'] is Map &&
+                      (m['emailVerification'] as Map)['isVerified'] == true;
+                  final phoneVerified = m['phoneVerification'] is Map &&
+                      (m['phoneVerification'] as Map)['isVerified'] == true;
+                  final bothVerified = emailVerified && phoneVerified;
+
                   return Card(
                     color: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                     elevation: 0.5,
                     surfaceTintColor: Colors.white,
                     margin: EdgeInsets.only(bottom: 8.h),
-                    child: ListTile(
-                      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(sub),
-                      trailing: PartnerStatusChip(label: status, tone: PartnerTone.warning, dense: true),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    if (sub.isNotEmpty)
+                                      Text(sub, style: TextStyle(fontSize: 12.sp, color: PartnerColors.textSecondary)),
+                                  ],
+                                ),
+                              ),
+                              PartnerStatusChip(label: status, tone: PartnerTone.warning, dense: true),
+                            ],
+                          ),
+                          if (appId.isNotEmpty && !bothVerified) ...[
+                            SizedBox(height: 8.h),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  await Get.toNamed(
+                                    AppRoutes.subAgentVerification,
+                                    arguments: {
+                                      'applicationId': appId,
+                                      'email': email,
+                                      'phone': phone,
+                                      'emailVerified': emailVerified,
+                                      'phoneVerified': phoneVerified,
+                                    },
+                                  );
+                                  if (mounted) c.loadTeam();
+                                },
+                                icon: Icon(Icons.verified_user_outlined, size: 16.sp),
+                                label: const Text('Verify Email & Phone'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF0A5C4A),
+                                  side: const BorderSide(color: Color(0xFF0A5C4A)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8.r),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   );
                 }),

@@ -44,6 +44,7 @@ abstract class AppRoutes {
   static const agentAddProperty = '/agent-add-property';
   static const boostProperty = '/boost-property';
   static const partnerApply = '/partner-apply';
+  static const subAgentVerification = '/sub-agent-verification';
   static const creditWallet = '/credit-wallet';
   static const creditGuidelines = '/credit-guidelines';
   static const niwasAi = '/niwas-ai';

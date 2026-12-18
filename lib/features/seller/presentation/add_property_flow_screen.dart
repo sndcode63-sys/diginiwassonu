@@ -108,33 +108,44 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
   ];
 
   static const List<String> _commercialTypes = [
-    'Office',
-    'Retail / Shop',
+    'Office Space',
+    'Office Space in IT/SEZ',
+    'Shop',
     'Showroom',
     'Warehouse',
-    'Commercial Land',
+    'Land',
+    'Industrial Plot',
+    'Co-working Space',
   ];
 
   bool get _isPlot =>
       _selectedPropertyType.toLowerCase().contains('plot') ||
       _selectedPropertyType.toLowerCase().contains('land');
 
+  bool get _isIndustrialPlot =>
+      _selectedPropertyType.toLowerCase().contains('industrial') &&
+      (_selectedPropertyType.toLowerCase().contains('plot') ||
+          _selectedPropertyType.toLowerCase().contains('land'));
+
   bool get _isCommercialOffice =>
       _buildingType == 'Commercial' &&
       (_selectedPropertyType.toLowerCase().contains('office') ||
-       _selectedPropertyType.toLowerCase().contains('co-working'));
+          _selectedPropertyType.toLowerCase().contains('co-working') ||
+          _selectedPropertyType.toLowerCase().contains('coworking') ||
+          _selectedPropertyType.toLowerCase().contains('it/sez'));
 
   bool get _isCommercialRetail =>
       _buildingType == 'Commercial' &&
       (_selectedPropertyType.toLowerCase().contains('shop') ||
-       _selectedPropertyType.toLowerCase().contains('retail') ||
-       _selectedPropertyType.toLowerCase().contains('showroom'));
+          _selectedPropertyType.toLowerCase().contains('retail') ||
+          _selectedPropertyType.toLowerCase().contains('showroom'));
 
   bool get _isWarehouse =>
       _buildingType == 'Commercial' &&
+      !_isIndustrialPlot &&
       (_selectedPropertyType.toLowerCase().contains('warehouse') ||
-       _selectedPropertyType.toLowerCase().contains('shed') ||
-       _selectedPropertyType.toLowerCase().contains('industrial'));
+          _selectedPropertyType.toLowerCase().contains('shed') ||
+          _selectedPropertyType.toLowerCase().contains('industrial'));
 
   bool get _isVilla =>
       _buildingType == 'Residential' &&
@@ -246,6 +257,8 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
   String _balconies = '1';
   String _floor = '1';
   final TextEditingController _totalFloorsCtrl = TextEditingController();
+  String _parking = '1';
+  static const List<String> _parkingOptions = ['None', '1', '2', '3+'];
 
   // Dynamic Area Details
   final List<AreaDetailRow> _areaRows = [];
@@ -343,6 +356,16 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
   String _dimensionUnit = 'Feet';
   final TextEditingController _warehousePowerLoadCtrl = TextEditingController();
   String _warehouseFlooring = 'VDF / Trimix';
+
+  // --- Commercial Land / Industrial Plot / Co-working Additions ---
+  String _landUse = 'Commercial';
+  static const List<String> _landUseOptions = ['Commercial', 'Industrial', 'Mixed Use'];
+  String _roadAccess = 'Direct Access';
+  static const List<String> _roadAccessOptions = ['Direct Access', 'Main Road', 'Service Road', 'Internal Road'];
+  bool _powerAvailable = true;
+  bool _waterAvailable = true;
+  bool _wifiAvailable = true;
+  bool _access24x7 = true;
 
   // --- Villa / Independent House Specific Fields ---
   String _villaFloorsConstructed = 'G+1 (2 Floors)';
@@ -821,6 +844,7 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'balconies': _balconies,
         'floor': _floor,
         'totalFloors': _totalFloorsCtrl.text.trim(),
+        'parking': _parking,
         'areaRows': _areaRows.map((r) => r.toJson()).toList(),
         'additionalSpaces': _selectedAdditionalSpaces.toList(),
         'amenities': _selectedAmenities.toList(),
@@ -859,6 +883,12 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'warehouseLoadingDocks': _warehouseLoadingDocksCtrl.text.trim(),
         'warehousePowerLoad': _warehousePowerLoadCtrl.text.trim(),
         'warehouseFlooring': _warehouseFlooring,
+        'landUse': _landUse,
+        'roadAccess': _roadAccess,
+        'powerAvailable': _powerAvailable,
+        'waterAvailable': _waterAvailable,
+        'wifiAvailable': _wifiAvailable,
+        'access24x7': _access24x7,
 
         'villaFloorsConstructed': _villaFloorsConstructed,
         'hasPrivateGarden': _hasPrivateGarden,
@@ -1088,6 +1118,13 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
       _warehousePowerLoadCtrl.text = draft['warehousePowerLoad']?.toString() ?? '';
       _warehouseFlooring = draft['warehouseFlooring']?.toString() ?? 'VDF / Trimix';
 
+      _parking = draft['parking']?.toString() ?? '1';
+      _landUse = draft['landUse']?.toString() ?? 'Commercial';
+      _roadAccess = draft['roadAccess']?.toString() ?? 'Direct Access';
+      _powerAvailable = draft['powerAvailable'] as bool? ?? true;
+      _waterAvailable = draft['waterAvailable'] as bool? ?? true;
+      _wifiAvailable = draft['wifiAvailable'] as bool? ?? true;
+      _access24x7 = draft['access24x7'] as bool? ?? true;
       _villaFloorsConstructed = draft['villaFloorsConstructed']?.toString() ?? 'G+1 (2 Floors)';
       _hasPrivateGarden = draft['hasPrivateGarden'] as bool? ?? false;
       _hasPrivateTerrace = draft['hasPrivateTerrace'] as bool? ?? true;
@@ -1237,8 +1274,31 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
       'propertySize': areaVal,
       'sizeUnit': primaryAreaRow.unit == 'Sq. Yd.' ? 'sqyd' : (primaryAreaRow.unit == 'Sq. M.' ? 'sqm' : 'sqft'),
       'areaType': primaryAreaRow.type,
-      'superBuiltupArea': areaVal,
-      'carpetArea': areaVal,
+      'areaDetails': _areaRows
+          .map((r) => {
+                'value': double.tryParse(r.sizeCtrl.text.trim()) ?? 0,
+                'type': r.type,
+                'unit': r.unit,
+                'display': r.isPrimary,
+              })
+          .where((e) => (e['value'] as num) > 0)
+          .toList(),
+      'superBuiltupArea': () {
+        final builtRow = _areaRows.where((r) => r.type.toLowerCase().contains('built'));
+        if (builtRow.isNotEmpty) {
+          final v = double.tryParse(builtRow.first.sizeCtrl.text.trim());
+          if (v != null && v > 0) return v;
+        }
+        return areaVal;
+      }(),
+      'carpetArea': () {
+        final carpRow = _areaRows.where((r) => r.type.toLowerCase().contains('carpet'));
+        if (carpRow.isNotEmpty) {
+          final v = double.tryParse(carpRow.first.sizeCtrl.text.trim());
+          if (v != null && v > 0) return v;
+        }
+        return areaVal;
+      }(),
       'propertyLength': double.tryParse(_propertyLengthCtrl.text.trim()),
       'propertyWidth': double.tryParse(_propertyWidthCtrl.text.trim()),
       'dimensionUnit': _dimensionUnit,
@@ -1254,6 +1314,15 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'isGatedColony': _isGatedColony,
         'openSides': _openSides,
         'constructionAllowed': _constructionAllowedFloors,
+        if (_buildingType == 'Commercial') ...{
+          'landUse': _landUse,
+          'permittedLandUse': _isIndustrialPlot ? 'Industrial' : _landUse,
+          'roadAccess': _roadAccess,
+        },
+        if (_isIndustrialPlot) ...{
+          'powerAvailable': _powerAvailable,
+          'waterAvailable': _waterAvailable,
+        },
       },
       if (_isCommercialOffice) ...{
         'fitoutStatus': _officeFitout,
@@ -1264,13 +1333,24 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'washroomType': _officeWashrooms,
         'floor': _floor,
         if (_totalFloorsCtrl.text.trim().isNotEmpty) 'totalFloors': _totalFloorsCtrl.text.trim(),
+        'parking': _parking,
+        if (_selectedPropertyType.toLowerCase().contains('co-working') ||
+            _selectedPropertyType.toLowerCase().contains('coworking')) ...{
+          'internet': _wifiAvailable ? 'High-speed Wi-Fi' : '',
+          'access24x7': _access24x7,
+        },
       },
       if (_isCommercialRetail) ...{
         'frontage': _retailFrontageCtrl.text.trim(),
         'floor': _retailFloorLocation,
+        if (_plotRoadWidthCtrl.text.trim().isNotEmpty) 'roadWidth': _plotRoadWidthCtrl.text.trim(),
+        if (_selectedPropertyType.toLowerCase().contains('showroom') &&
+            _warehouseCeilingHeightCtrl.text.trim().isNotEmpty)
+          'ceilingHeight': _warehouseCeilingHeightCtrl.text.trim(),
         'suitableFor': _retailSuitableFor.join(', '),
         'washroomType': _retailWashrooms,
         'customerParking': _retailCustomerParking,
+        'furnishing': _furnishing,
       },
       if (_isWarehouse) ...{
         'ceilingHeight': _warehouseCeilingHeightCtrl.text.trim(),
@@ -1288,6 +1368,7 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'privateGarden': _hasPrivateGarden,
         'privateTerrace': _hasPrivateTerrace,
         'carPorch': _carPorchCapacity,
+        'parking': _carPorchCapacity,
         'servantRoom': _hasServantRoom,
         'furnishing': _furnishing,
         if (structuredFurnishingItems.isNotEmpty) 'furnishingItems': structuredFurnishingItems,
@@ -1301,6 +1382,8 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         'balconies': _balconies,
         'floor': _floor,
         if (_totalFloorsCtrl.text.trim().isNotEmpty) 'totalFloors': _totalFloorsCtrl.text.trim(),
+        'parking': _parking,
+        'privateTerrace': _selectedAdditionalSpaces.any((s) => s.toLowerCase().contains('terrace')),
         'furnishing': _furnishing,
         if (structuredFurnishingItems.isNotEmpty) 'furnishingItems': structuredFurnishingItems,
         if (activeFurnishings.isNotEmpty) 'furnishingInventory': activeFurnishings.join(', '),
@@ -2156,7 +2239,7 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
                 onTap: () => _checkActiveEditRestriction(() {
                   setState(() {
                     _buildingType = 'Commercial';
-                    _selectedPropertyType = 'Office';
+                    _selectedPropertyType = 'Office Space';
                     _selectedAmenities.removeWhere((a) => !_commercialAmenities.contains(a));
                   });
                 }),
@@ -3524,6 +3607,73 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
             ),
           ],
         ),
+        if (_buildingType == 'Commercial') ...[
+          SizedBox(height: 14.h),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label(_isIndustrialPlot ? 'Permitted Land Use' : 'Land Use'),
+                    SizedBox(height: 6.h),
+                    _dropdown(
+                      value: _landUseOptions.contains(_landUse)
+                          ? _landUse
+                          : (_isIndustrialPlot ? 'Industrial' : 'Commercial'),
+                      items: _landUseOptions,
+                      onChanged: (v) => setState(() => _landUse = v),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Road Access'),
+                    SizedBox(height: 6.h),
+                    _dropdown(
+                      value: _roadAccessOptions.contains(_roadAccess) ? _roadAccess : 'Direct Access',
+                      items: _roadAccessOptions,
+                      onChanged: (v) => setState(() => _roadAccess = v),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_isIndustrialPlot) ...[
+            SizedBox(height: 12.h),
+            Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: [
+                FilterChip(
+                  label: const Text('Power Available'),
+                  avatar: Icon(Icons.bolt_rounded, size: 16.sp, color: _powerAvailable ? _green : _grey),
+                  selected: _powerAvailable,
+                  onSelected: (val) => setState(() => _powerAvailable = val),
+                  selectedColor: _greenLight,
+                  backgroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r), side: BorderSide(color: _powerAvailable ? _green : _border)),
+                  labelStyle: GoogleFonts.poppins(fontSize: 11.5.sp, fontWeight: _powerAvailable ? FontWeight.w600 : FontWeight.w500, color: _powerAvailable ? _green : _navy),
+                ),
+                FilterChip(
+                  label: const Text('Water Available'),
+                  avatar: Icon(Icons.water_drop_outlined, size: 16.sp, color: _waterAvailable ? _green : _grey),
+                  selected: _waterAvailable,
+                  onSelected: (val) => setState(() => _waterAvailable = val),
+                  selectedColor: _greenLight,
+                  backgroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r), side: BorderSide(color: _waterAvailable ? _green : _border)),
+                  labelStyle: GoogleFonts.poppins(fontSize: 11.5.sp, fontWeight: _waterAvailable ? FontWeight.w600 : FontWeight.w500, color: _waterAvailable ? _green : _navy),
+                ),
+              ],
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -3697,13 +3847,69 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         ),
         SizedBox(height: 14.h),
 
-        _label('Facing Direction'),
-        SizedBox(height: 6.h),
-        _dropdown(
-          value: _plotFacing,
-          items: _facingOptions,
-          onChanged: (v) => setState(() => _plotFacing = v),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Facing Direction'),
+                  SizedBox(height: 6.h),
+                  _dropdown(
+                    value: _plotFacing,
+                    items: _facingOptions,
+                    onChanged: (v) => setState(() => _plotFacing = v),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Parking Slots'),
+                  SizedBox(height: 6.h),
+                  _dropdown(
+                    value: _parkingOptions.contains(_parking) ? _parking : '1',
+                    items: _parkingOptions,
+                    onChanged: (v) => setState(() => _parking = v),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
+        if (_selectedPropertyType.toLowerCase().contains('co-working') ||
+            _selectedPropertyType.toLowerCase().contains('coworking')) ...[
+          SizedBox(height: 12.h),
+          Wrap(
+            spacing: 8.w,
+            runSpacing: 8.h,
+            children: [
+              FilterChip(
+                label: const Text('High-speed Wi-Fi'),
+                avatar: Icon(Icons.wifi_rounded, size: 16.sp, color: _wifiAvailable ? _green : _grey),
+                selected: _wifiAvailable,
+                onSelected: (val) => setState(() => _wifiAvailable = val),
+                selectedColor: _greenLight,
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r), side: BorderSide(color: _wifiAvailable ? _green : _border)),
+                labelStyle: GoogleFonts.poppins(fontSize: 11.5.sp, fontWeight: _wifiAvailable ? FontWeight.w600 : FontWeight.w500, color: _wifiAvailable ? _green : _navy),
+              ),
+              FilterChip(
+                label: const Text('24×7 Access'),
+                avatar: Icon(Icons.schedule_rounded, size: 16.sp, color: _access24x7 ? _green : _grey),
+                selected: _access24x7,
+                onSelected: (val) => setState(() => _access24x7 = val),
+                selectedColor: _greenLight,
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r), side: BorderSide(color: _access24x7 ? _green : _border)),
+                labelStyle: GoogleFonts.poppins(fontSize: 11.5.sp, fontWeight: _access24x7 ? FontWeight.w600 : FontWeight.w500, color: _access24x7 ? _green : _navy),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -3814,6 +4020,59 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         ),
         SizedBox(height: 14.h),
 
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Road Width (ft)'),
+                  SizedBox(height: 6.h),
+                  _textField(
+                    controller: _plotRoadWidthCtrl,
+                    hint: 'e.g. 30',
+                    keyboardType: TextInputType.number,
+                    prefixIcon: Icons.add_road_rounded,
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            if (_selectedPropertyType.toLowerCase().contains('showroom'))
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Ceiling Height (ft)'),
+                    SizedBox(height: 6.h),
+                    _textField(
+                      controller: _warehouseCeilingHeightCtrl,
+                      hint: 'e.g. 14',
+                      keyboardType: TextInputType.number,
+                      prefixIcon: Icons.height_rounded,
+                    ),
+                  ],
+                ),
+              )
+            else
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Furnishing'),
+                    SizedBox(height: 6.h),
+                    _dropdown(
+                      value: _furnishingStatuses.contains(_furnishing) ? _furnishing : 'Unfurnished',
+                      items: _furnishingStatuses,
+                      onChanged: (v) => setState(() => _furnishing = v),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        SizedBox(height: 14.h),
+
         _label('Facing Direction'),
         SizedBox(height: 6.h),
         _dropdown(
@@ -3832,12 +4091,94 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('Power Load Capacity'),
-        SizedBox(height: 6.h),
-        _textField(
-          controller: _warehousePowerLoadCtrl,
-          hint: 'e.g. 50 KVA / 3-Phase',
-          prefixIcon: Icons.bolt_outlined,
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Clear Ceiling Height (ft)'),
+                  SizedBox(height: 6.h),
+                  _textField(
+                    controller: _warehouseCeilingHeightCtrl,
+                    hint: 'e.g. 25',
+                    keyboardType: TextInputType.number,
+                    prefixIcon: Icons.height_rounded,
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Loading Bays'),
+                  SizedBox(height: 6.h),
+                  _textField(
+                    controller: _warehouseLoadingDocksCtrl,
+                    hint: 'e.g. 2',
+                    keyboardType: TextInputType.number,
+                    prefixIcon: Icons.warehouse_outlined,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 14.h),
+
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Flooring Type'),
+                  SizedBox(height: 6.h),
+                  _dropdown(
+                    value: ['VDF / Trimix', 'RCC Flooring', 'Epoxy Flooring', 'Heavy Duty'].contains(_warehouseFlooring)
+                        ? _warehouseFlooring
+                        : 'VDF / Trimix',
+                    items: const ['VDF / Trimix', 'RCC Flooring', 'Epoxy Flooring', 'Heavy Duty'],
+                    onChanged: (v) => setState(() => _warehouseFlooring = v),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Power Supply Capacity'),
+                  SizedBox(height: 6.h),
+                  _textField(
+                    controller: _warehousePowerLoadCtrl,
+                    hint: 'e.g. 50 kW / 3-Phase',
+                    prefixIcon: Icons.bolt_outlined,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 14.h),
+
+        Wrap(
+          spacing: 8.w,
+          children: [
+            FilterChip(
+              label: const Text('Truck / Container Access'),
+              avatar: Icon(Icons.local_shipping_outlined, size: 16.sp, color: _truckContainerAccess ? _green : _grey),
+              selected: _truckContainerAccess,
+              onSelected: (val) => setState(() => _truckContainerAccess = val),
+              selectedColor: _greenLight,
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r), side: BorderSide(color: _truckContainerAccess ? _green : _border)),
+              labelStyle: GoogleFonts.poppins(fontSize: 11.5.sp, fontWeight: _truckContainerAccess ? FontWeight.w600 : FontWeight.w500, color: _truckContainerAccess ? _green : _navy),
+            ),
+          ],
         ),
         SizedBox(height: 14.h),
 
@@ -4101,12 +4442,38 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
         ),
         SizedBox(height: 14.h),
 
-        _label('Facing Direction'),
-        SizedBox(height: 6.h),
-        _dropdown(
-          value: _plotFacing,
-          items: _facingOptions,
-          onChanged: (v) => setState(() => _plotFacing = v),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Facing Direction'),
+                  SizedBox(height: 6.h),
+                  _dropdown(
+                    value: _plotFacing,
+                    items: _facingOptions,
+                    onChanged: (v) => setState(() => _plotFacing = v),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Parking'),
+                  SizedBox(height: 6.h),
+                  _dropdown(
+                    value: _parkingOptions.contains(_parking) ? _parking : '1',
+                    items: _parkingOptions,
+                    onChanged: (v) => setState(() => _parking = v),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );

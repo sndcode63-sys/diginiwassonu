@@ -362,6 +362,18 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
                         ),
                       ],
                     ),
+                    SizedBox(height: 10.h),
+                    GestureDetector(
+                      onTap: () => Get.toNamed(AppRoutes.subAgentVerification),
+                      child: Text(
+                        'Sub-Agent? Verify Email & Phone',
+                        style: TextStyle(
+                          fontSize: 12.5.sp,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ),
                     SizedBox(height: 24.h),
                   ],
                 ),

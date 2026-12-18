@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -61,6 +62,28 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
       }
     } catch (e) {
       Get.snackbar('Call Error', e.toString(),
+          snackPosition: SnackPosition.BOTTOM);
+    }
+  }
+
+  Future<void> _openWhatsApp(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      Get.snackbar('Contact', 'No phone number available for this lead.',
+          snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
+    final waPhone = digits.length == 10 ? '91$digits' : digits;
+    final uri = Uri.parse('https://wa.me/$waPhone');
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        Get.snackbar('WhatsApp', 'Could not open WhatsApp.',
+            snackPosition: SnackPosition.BOTTOM);
+      }
+    } catch (e) {
+      Get.snackbar('WhatsApp Error', e.toString(),
           snackPosition: SnackPosition.BOTTOM);
     }
   }
@@ -564,6 +587,14 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                               if (lead.status.trim().isNotEmpty)
                                 PartnerStatusChip(
                                   label: lead.status,
+                                  tone: PartnerTone.neutral,
+                                  dense: true,
+                                ),
+                              if (unlocked && lead.createdAt != null)
+                                PartnerStatusChip(
+                                  label: DateFormat('dd MMM yyyy, hh:mm a')
+                                      .format(lead.createdAt!.toLocal()),
+                                  icon: Icons.schedule_rounded,
                                   tone: PartnerTone.neutral,
                                   dense: true,
                                 ),
@@ -1124,7 +1155,6 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
     return Row(
       children: [
         Expanded(
-          flex: 3,
           child: SizedBox(
             height: 38.h,
             child: ElevatedButton.icon(
@@ -1152,29 +1182,21 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
             ),
           ),
         ),
-        SizedBox(width: 8.w),
+        SizedBox(width: 10.w),
         Expanded(
-          flex: 4,
           child: SizedBox(
             height: 38.h,
             child: OutlinedButton.icon(
-              onPressed: () => _showScheduleVisitDialog(
-                context,
-                c,
-                buyerName: lead.buyerName,
-                propertyTitle: lead.propertyTitle,
-                buyerId: lead.buyerId,
-                propertyId: lead.propertyId,
-              ),
-              icon: Icon(
-                Icons.calendar_month_outlined,
-                size: 15.sp,
-                color: _darkGreen,
+              onPressed: () => _openWhatsApp(lead.phone),
+              icon: SvgPicture.asset(
+                'assets/icons/whatsapp.svg',
+                width: 16.sp,
+                height: 16.sp,
               ),
               label: Text(
-                'Schedule Visit',
+                'WhatsApp',
                 style: TextStyle(
-                  fontSize: 11.5.sp,
+                  fontSize: 12.5.sp,
                   fontWeight: FontWeight.w700,
                   color: _darkGreen,
                 ),
@@ -1184,25 +1206,6 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10.r),
                 ),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(width: 8.w),
-        SizedBox(
-          height: 38.h,
-          child: IconButton(
-            tooltip: 'Claim Refund',
-            onPressed: () => _showLeadRefundDialog(context, c, lead),
-            icon: Icon(
-              Icons.assignment_return_outlined,
-              size: 18.sp,
-              color: const Color(0xFFD97706),
-            ),
-            style: IconButton.styleFrom(
-              backgroundColor: const Color(0xFFFEF3C7),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10.r),
               ),
             ),
           ),

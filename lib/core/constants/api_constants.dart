@@ -731,6 +731,15 @@ class ApiConstants {
 
 
   // ------------------------------------------------------------
+  // Seller Insights (own JWT, period=7d|30d|90d|all or from/to)
+  // GET /api/v1/sellers/me/insights
+  // ------------------------------------------------------------
+
+  static const String sellerInsights =
+      '/v1/sellers/me/insights';
+
+
+  // ------------------------------------------------------------
   // Get Seller Properties
   // GET /api/v1/sellers/:id/properties
   // ------------------------------------------------------------

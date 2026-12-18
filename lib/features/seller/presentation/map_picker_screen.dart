@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/services/location_service.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/widgets/app_toast.dart';
 
 class _Suggestion {
@@ -30,6 +31,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   static const LatLng _default = LatLng(30.3782, 76.7767);
 
   GoogleMapController? _map;
+  BitmapDescriptor? _propertyPinIcon;
   late LatLng _picked;
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _focus = FocusNode();
@@ -43,7 +45,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   void initState() {
     super.initState();
     _picked = widget.initial ?? _default;
+    _loadPinIcon();
     _loadAddress(_picked);
+  }
+
+  Future<void> _loadPinIcon() async {
+    final icon = await MapMarkerIconHelper.getPropertyMarkerIcon(size: 88);
+    if (!mounted) return;
+    setState(() => _propertyPinIcon = icon);
   }
 
   @override
@@ -138,6 +147,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               Marker(
                 markerId: const MarkerId('picked'),
                 position: _picked,
+                icon: _propertyPinIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+                anchor: _propertyPinIcon != null ? const Offset(0.5, 0.5) : const Offset(0.5, 1.0),
                 draggable: true,
                 onDragEnd: (p) => _select(p, moveCamera: false),
               ),

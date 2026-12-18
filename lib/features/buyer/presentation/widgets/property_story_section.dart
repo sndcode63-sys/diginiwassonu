@@ -32,15 +32,22 @@ class PropertyStoriesSection extends StatelessWidget {
   const PropertyStoriesSection({super.key, required this.controller});
 
   List<PropertyStoryModel> _stories() {
-    final storyFeed = controller.homeFeed.value?.propertyStories ?? [];
-    final feed = storyFeed.isNotEmpty
-        ? storyFeed
-        : (controller.homeFeed.value?.boostedProperties ?? []);
+    final hf = controller.homeFeed.value;
+    final storyFeed = hf?.propertyStories ?? [];
+    final boostedFeed = hf?.boostedProperties ?? [];
     final standalone = controller.boostedPropertiesData.value?.properties ?? [];
+    final recommended = hf?.recommendedProperties ?? [];
+    final newListings = hf?.newListings ?? [];
 
-    final List<Map<String, dynamic>> raw = feed.isNotEmpty
-        ? feed.map((e) => e.toJson()).toList()
-        : standalone.map((e) => e.toJson()).toList();
+    final List<Map<String, dynamic>> raw = storyFeed.isNotEmpty
+        ? storyFeed.map((e) => e.toJson()).toList()
+        : (boostedFeed.isNotEmpty
+            ? boostedFeed.map((e) => e.toJson()).toList()
+            : (standalone.isNotEmpty
+                ? standalone.map((e) => e.toJson()).toList()
+                : (recommended.isNotEmpty
+                    ? recommended.map((e) => e.toJson()).toList()
+                    : newListings.map((e) => e.toJson()).toList())));
 
     final reviews = controller.testimonials
         .where((t) => t.isActive && t.review.trim().isNotEmpty)
@@ -48,7 +55,7 @@ class PropertyStoriesSection extends StatelessWidget {
     final review = reviews.isNotEmpty ? reviews.first : null;
 
     if (raw.isEmpty) {
-      return const <PropertyStoryModel>[];
+      return PropertyStoryModel.promoStories(review: review);
     }
 
     final list = <PropertyStoryModel>[

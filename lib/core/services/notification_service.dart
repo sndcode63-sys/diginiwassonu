@@ -12,10 +12,10 @@ import 'package:get/get.dart';
 import '../../firebase_options.dart';
 import '../constants/api_constants.dart';
 import '../network/api_service.dart';
-import '../routes/app_routes.dart';
 import '../storage/secure_storage_service.dart';
 import '../storage/storage_service.dart';
 import '../utils/app_logger.dart';
+import '../utils/notification_navigation.dart';
 import '../../features/buyer/controllers/buyer_home_controller.dart';
 import '../../features/partner/controllers/partner_home_controller.dart';
 import '../../features/seller/controllers/seller_controller.dart';
@@ -36,7 +36,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-class NotificationService {
+class NotificationService with WidgetsBindingObserver {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
 
@@ -67,6 +67,9 @@ class NotificationService {
   /// Initializes Firebase, FCM listeners, local notification channels, and permissions.
   Future<void> initialize() async {
     try {
+      // Refresh the inbox when the app comes back to the foreground.
+      WidgetsBinding.instance.addObserver(this);
+
       // 1. Initialize Firebase
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
@@ -120,6 +123,13 @@ class NotificationService {
       AppLogger.i('🔔 NotificationService successfully initialized');
     } catch (e, stack) {
       AppLogger.e('Failed to initialize NotificationService', e, stack);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      triggerInAppRefresh();
     }
   }
 
@@ -414,81 +424,19 @@ class NotificationService {
   }
 
   /// Deep link and navigation handler for notification taps.
-  /// Routes by entityType + role first, then falls back to type/role.
+  /// Delegates to [NotificationNavigation] (event ID vs property Mongo ID).
   static Future<void> handleNotificationTap(Map<String, dynamic> data) async {
     AppLogger.i('🔔 Notification tap routing: $data');
+    await NotificationNavigation.handleEventTap(Map<String, dynamic>.from(data));
+  }
 
+  /// Marks one notification read by its own _id.
+  Future<void> markNotificationRead(String id) async {
+    if (id.isEmpty) return;
     try {
-      final entityType = data['entityType']?.toString() ?? '';
-      final entityId = data['entityId']?.toString() ?? '';
-      final propId = data['propertyId']?.toString() ?? entityId;
-      final type = (data['type']?.toString() ?? '').toUpperCase();
-      final notificationId =
-          data['notificationId']?.toString() ?? data['_id']?.toString() ?? '';
-      final role = (await StorageService.instance.role)?.toLowerCase() ?? '';
-
-      String roleNotificationsRoute() {
-        if (role == 'seller') return AppRoutes.sellerNotifications;
-        if (role == 'buyer') return AppRoutes.buyerNotifications;
-        return AppRoutes.partnerNotifications;
-      }
-
-      // Mark read on tap if notificationId available
-      if (notificationId.isNotEmpty) {
-        try {
-          await ApiService.instance
-              .patch(ApiConstants.markNotificationRead(notificationId));
-        } catch (_) {}
-      }
-
-      // --- entityType routing ---
-      switch (entityType) {
-        case 'Visit':
-        case 'Lead':
-        case 'PromotionRequest':
-        case 'SellerBoostRequest':
-          Get.toNamed(roleNotificationsRoute());
-          return;
-        case 'NewProperty':
-        case 'Property':
-          if (propId.isNotEmpty) {
-            Get.toNamed(
-              AppRoutes.propertyDetails,
-              arguments: {'propertyId': propId},
-            );
-          } else {
-            Get.toNamed(roleNotificationsRoute());
-          }
-          return;
-        case 'CreditTransaction':
-        case 'CreditPurchaseOrder':
-          if (role == 'partner' || role == 'agent') {
-            Get.toNamed(AppRoutes.creditWallet);
-          } else {
-            Get.toNamed(roleNotificationsRoute());
-          }
-          return;
-      }
-
-      // --- type-based routing (fallback) ---
-      if ((type.contains('CREDIT') ||
-              type.contains('WALLET') ||
-              type.contains('PAYMENT')) &&
-          (role == 'partner' || role == 'agent')) {
-        Get.toNamed(AppRoutes.creditWallet);
-        return;
-      }
-      if (type.contains('PROPERTY') && propId.isNotEmpty) {
-        Get.toNamed(
-          AppRoutes.propertyDetails,
-          arguments: {'propertyId': propId},
-        );
-        return;
-      }
-
-      Get.toNamed(roleNotificationsRoute());
+      await ApiService.instance.patch(ApiConstants.markNotificationRead(id));
     } catch (e) {
-      AppLogger.w('Failed to navigate from notification: $e');
+      AppLogger.w('Mark notification read failed: $e');
     }
   }
 
@@ -532,7 +480,6 @@ class NotificationService {
         data: {
           'token': token,
           'platform': platform,
-          if (activeRole.isNotEmpty) 'role': activeRole,
         },
       );
       if (res.data is Map && res.data['success'] == true) {
@@ -745,7 +692,12 @@ class NotificationService {
 
         if (imageUrl == null && item['data'] is Map) {
           final d = item['data'] as Map;
-          imageUrl = d['imageUrl']?.toString() ?? d['image']?.toString();
+          imageUrl = d['propertyImage']?.toString() ??
+              d['imageUrl']?.toString() ??
+              d['image']?.toString() ??
+              (d['propertyDetails'] is Map
+                  ? (d['propertyDetails'] as Map)['image']?.toString()
+                  : null);
         }
 
         if (title.isNotEmpty || body.isNotEmpty) {

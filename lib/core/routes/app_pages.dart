@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../../features/partner/presentation/partner_home_screen.dart';
 import '../../features/partner/presentation/partner_application_screen.dart';
+import '../../features/partner/presentation/sub_agent_application_verification_screen.dart';
 import '../../features/partner/presentation/partner_change_password_screen.dart';
 import '../../features/partner/presentation/partner_team_screen.dart';
 import '../../features/partner/presentation/credit_wallet_screen.dart';
@@ -182,6 +183,10 @@ class AppPages {
     GetPage(
       name: AppRoutes.partnerApply,
       page: () => const PartnerApplicationScreen(),
+    ),
+    GetPage(
+      name: AppRoutes.subAgentVerification,
+      page: () => const SubAgentApplicationVerificationScreen(),
     ),
     GetPage(
       name: AppRoutes.partnerChangePassword,

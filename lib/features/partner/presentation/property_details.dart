@@ -10,6 +10,7 @@ import '../../../core/network/api_service.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/utils/app_utils.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../data/partner_repository.dart';
 
 import 'widgets/partner_ui.dart';
@@ -629,6 +630,7 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
   late final AgentAddPropertyViewModel _viewModel;
   late final PageController _pageController;
   GoogleMapController? _googleMapController;
+  BitmapDescriptor? _propertyPinIcon;
   bool _submitting = false;
   bool _locating = false;
 
@@ -636,6 +638,7 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
   void initState() {
     super.initState();
     ensurePartnerHomeController();
+    _loadPinIcon();
     _viewModel = AgentAddPropertyViewModel();
     _pageController = PageController();
     _viewModel.addListener(_onViewModelChanged);
@@ -648,6 +651,12 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
         city: (city != null && city.isNotEmpty) ? city : null,
       );
     }
+  }
+
+  Future<void> _loadPinIcon() async {
+    final icon = await MapMarkerIconHelper.getPropertyMarkerIcon(size: 86);
+    if (!mounted) return;
+    setState(() => _propertyPinIcon = icon);
   }
 
   void _onViewModelChanged() {
@@ -774,9 +783,12 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
           ? Get.find<PartnerRepository>()
           : PartnerRepository(ApiService.instance);
       final isPlot = m.propertyType.toLowerCase().contains('plot') || m.propertyType.toLowerCase().contains('land');
-      final isOffice = m.propertyType.toLowerCase().contains('office') || m.propertyType.toLowerCase().contains('co-working');
+      final isOffice = m.propertyType.toLowerCase().contains('office') ||
+          m.propertyType.toLowerCase().contains('co-working') ||
+          m.propertyType.toLowerCase().contains('coworking') ||
+          m.propertyType.toLowerCase().contains('it/sez');
       final isRetail = m.propertyType.toLowerCase().contains('shop') || m.propertyType.toLowerCase().contains('retail') || m.propertyType.toLowerCase().contains('showroom');
-      final isWarehouse = m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial');
+      final isWarehouse = !isPlot && (m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial'));
       final isVilla = m.propertyType.toLowerCase().contains('villa') || m.propertyType.toLowerCase().contains('house') || m.propertyType.toLowerCase().contains('farmhouse');
 
       final effectiveConfig = isPlot ? 'Plot' : (isOffice || isRetail || isWarehouse ? m.propertyType : m.configuration);
@@ -1139,29 +1151,33 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
     final isResidential = m.buildingType == 'Residential';
 
     final isPlot = m.propertyType.toLowerCase().contains('plot') || m.propertyType.toLowerCase().contains('land');
-    final isOffice = m.propertyType.toLowerCase().contains('office') || m.propertyType.toLowerCase().contains('co-working');
+    final isOffice = m.propertyType.toLowerCase().contains('office') ||
+        m.propertyType.toLowerCase().contains('co-working') ||
+        m.propertyType.toLowerCase().contains('coworking') ||
+        m.propertyType.toLowerCase().contains('it/sez');
     final isRetail = m.propertyType.toLowerCase().contains('shop') || m.propertyType.toLowerCase().contains('retail') || m.propertyType.toLowerCase().contains('showroom');
-    final isWarehouse = m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial');
+    final isWarehouse = !isPlot && (m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial'));
     final isVilla = m.propertyType.toLowerCase().contains('villa') || m.propertyType.toLowerCase().contains('house') || m.propertyType.toLowerCase().contains('farmhouse');
     final isApartment = !isPlot && !isOffice && !isRetail && !isWarehouse && !isVilla;
 
     const residentialTypes = [
       'Apartment',
-      'House / Villa',
+      'Villa',
       'Builder Floor',
       'Penthouse',
-      'Studio',
-      'Plot / Land',
-      'Farmhouse',
+      'Independent House',
+      'Plot',
     ];
 
     const commercialTypes = [
       'Office Space',
-      'Co-working',
-      'Shop / Retail',
+      'Office Space in IT/SEZ',
+      'Co-working Space',
+      'Shop',
       'Showroom',
       'Warehouse',
-      'Industrial Shed',
+      'Industrial Plot',
+      'Land',
     ];
 
     final currentPropertyTypes = isResidential ? residentialTypes : commercialTypes;
@@ -2184,6 +2200,80 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            _fieldLabel('Clear Height (ft)'),
+                            const SizedBox(height: 8),
+                            _textField(
+                              hint: 'e.g. 25',
+                              initialValue: m.warehouseCeilingHeight,
+                              keyboardType: TextInputType.number,
+                              onChanged: (val) => _viewModel.updateField(warehouseCeilingHeight: val),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _fieldLabel('Loading Bays'),
+                            const SizedBox(height: 8),
+                            _textField(
+                              hint: 'e.g. 2',
+                              initialValue: m.warehouseLoadingDocks,
+                              keyboardType: TextInputType.number,
+                              onChanged: (val) => _viewModel.updateField(warehouseLoadingDocks: val),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _fieldLabel('Flooring Type'),
+                            const SizedBox(height: 8),
+                            _dropdownField(
+                              value: ['VDF / Trimix', 'RCC Flooring', 'Epoxy Flooring', 'Heavy Duty'].contains(m.warehouseFlooring)
+                                  ? m.warehouseFlooring
+                                  : 'VDF / Trimix',
+                              items: const ['VDF / Trimix', 'RCC Flooring', 'Epoxy Flooring', 'Heavy Duty'],
+                              onChanged: (val) {
+                                if (val != null) _viewModel.updateField(warehouseFlooring: val);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _fieldLabel('Truck Access'),
+                            const SizedBox(height: 8),
+                            _dropdownField(
+                              value: m.truckContainerAccess ? 'Available' : 'None',
+                              items: const ['Available', 'None'],
+                              onChanged: (val) => _viewModel.updateField(truckContainerAccess: val == 'Available'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             _fieldLabel('Connected Power Load'),
                             const SizedBox(height: 8),
                             _textField(
@@ -2980,7 +3070,8 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
       Marker(
         markerId: const MarkerId('selected_pin'),
         position: pin,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        icon: _propertyPinIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        anchor: _propertyPinIcon != null ? const Offset(0.5, 0.5) : const Offset(0.5, 1.0),
       ),
     };
 
@@ -3425,9 +3516,12 @@ class _AgentAddPropertyFlowScreenState extends State<AgentAddPropertyFlowScreen>
     final effectivePrice = isRent ? (m.rent > 0 ? m.rent : m.price) : m.price;
 
     final isPlot = m.propertyType.toLowerCase().contains('plot') || m.propertyType.toLowerCase().contains('land');
-    final isOffice = m.propertyType.toLowerCase().contains('office') || m.propertyType.toLowerCase().contains('co-working');
+    final isOffice = m.propertyType.toLowerCase().contains('office') ||
+        m.propertyType.toLowerCase().contains('co-working') ||
+        m.propertyType.toLowerCase().contains('coworking') ||
+        m.propertyType.toLowerCase().contains('it/sez');
     final isRetail = m.propertyType.toLowerCase().contains('shop') || m.propertyType.toLowerCase().contains('retail') || m.propertyType.toLowerCase().contains('showroom');
-    final isWarehouse = m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial');
+    final isWarehouse = !isPlot && (m.propertyType.toLowerCase().contains('warehouse') || m.propertyType.toLowerCase().contains('shed') || m.propertyType.toLowerCase().contains('industrial'));
     final isVilla = m.propertyType.toLowerCase().contains('villa') || m.propertyType.toLowerCase().contains('house') || m.propertyType.toLowerCase().contains('farmhouse');
     final isApartment = !isPlot && !isOffice && !isRetail && !isWarehouse && !isVilla;
 

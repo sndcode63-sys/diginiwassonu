@@ -471,14 +471,18 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen>
                 children: [
                   Row(
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w700,
-                          color: isSelected
-                              ? theme.accent
-                              : AppColors.textPrimary,
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected
+                                ? theme.accent
+                                : AppColors.textPrimary,
+                          ),
                         ),
                       ),
                       SizedBox(width: 8.w),

@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
-import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 import '../constants/api_constants.dart';
 import '../storage/secure_storage_service.dart';
@@ -44,25 +43,21 @@ class ApiService {
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
-          AppLogger.e(
-            '${error.requestOptions.method} ${error.requestOptions.path} failed',
-            error,
-            error.stackTrace,
-          );
+          final silentError = error.requestOptions.extra['silentError'] == true;
+          final silentStatuses = error.requestOptions.extra['silentStatuses'];
+          final statusCode = error.response?.statusCode;
+          final isSilentStatus = silentStatuses is List &&
+              statusCode != null &&
+              silentStatuses.contains(statusCode);
+          if (!silentError && !isSilentStatus) {
+            AppLogger.e(
+              '${error.requestOptions.method} ${error.requestOptions.path} failed',
+              error,
+              error.stackTrace,
+            );
+          }
           return handler.next(error);
         },
-      ),
-    );
-
-    _dio.interceptors.add(
-      PrettyDioLogger(
-        requestHeader: true,
-        requestBody: true,
-        responseHeader: false,
-        responseBody: false,
-        error: true,
-        compact: true,
-        maxWidth: 120,
       ),
     );
     _dio.interceptors.add(

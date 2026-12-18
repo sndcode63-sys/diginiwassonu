@@ -271,10 +271,7 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
         ? brief!.title
         : _firstString(p, ['title', 'propertyTitle', 'name']) ?? 'Untitled property';
     final location = _locationOf(p);
-    final priceVal =
-        _firstValue(p, ['price', 'expectedPrice', 'askingPrice', 'amount']) ??
-            (p['rent'] is Map ? p['rent']['amount'] : null);
-    final price = _formatPrice(priceVal);
+    final price = _formatPrice(_extractPriceValue(p, brief));
     final views = (brief != null && brief.views > 0)
         ? brief.views
         : _count(p, ['views', 'viewCount', 'viewsCount']);
@@ -616,17 +613,14 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
         children: _screens,
       ),
       floatingActionButton: _currentIndex == 0
-          ? Padding(
-              padding: EdgeInsets.only(bottom: 72.h),
-              child: FloatingActionButton(
-                heroTag: 'seller_home_fab',
-                backgroundColor: _darkGreen,
-                foregroundColor: Colors.white,
-                elevation: 4,
-                shape: const CircleBorder(),
-                onPressed: _showQuickActionMenu,
-                child: Icon(Icons.add_rounded, size: 28.sp),
-              ),
+          ? FloatingActionButton(
+              heroTag: 'seller_home_fab',
+              backgroundColor: _darkGreen,
+              foregroundColor: Colors.white,
+              elevation: 4,
+              shape: const CircleBorder(),
+              onPressed: _showQuickActionMenu,
+              child: Icon(Icons.add_rounded, size: 28.sp),
             )
           : null,
       bottomNavigationBar: _buildBottomNavigationBar(),
@@ -1264,25 +1258,7 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
         ? brief!.title
         : _firstString(p, ['title', 'propertyTitle', 'name']) ?? 'Untitled property';
     final location = _locationOf(p);
-    final priceVal =
-        _firstValue(p, ['price', 'expectedPrice', 'askingPrice', 'amount']) ??
-            (p['rent'] is Map ? p['rent']['amount'] : null);
-    final price = _formatPrice(priceVal);
-    final views = (brief != null && brief.views > 0)
-        ? brief.views
-        : _count(p, ['views', 'viewCount', 'viewsCount']);
-    final inquiries = _count(
-        p, ['inquiries', 'inquiryCount', 'inquiriesCount', 'leadsCount', 'leads']);
-    final likes = (brief != null && brief.saves > 0)
-        ? brief.saves
-        : _count(p, [
-      'likes',
-      'likesCount',
-      'favorites',
-      'favourites',
-      'favouritesCount',
-      'saves'
-    ]);
+    final price = _formatPrice(_extractPriceValue(p, brief));
     final imageUrl = brief?.imageUrl ?? _firstImage(p);
 
     // Resolve assigned partner name for this property
@@ -1452,16 +1428,6 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
                             : _green,
                       ),
                     ),
-                    SizedBox(height: 4.h),
-                    Row(
-                      children: [
-                        _miniStat(Icons.remove_red_eye_outlined, views),
-                        SizedBox(width: 12.w),
-                        _miniStat(Icons.chat_bubble_outline_rounded, inquiries),
-                        SizedBox(width: 12.w),
-                        _miniStat(Icons.favorite_border_rounded, likes),
-                      ],
-                    ),
                   ],
                 ),
               ),
@@ -1565,24 +1531,6 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _miniStat(IconData icon, int value) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13.sp, color: AppColors.textSecondary),
-        SizedBox(width: 3.w),
-        Text(
-          '$value',
-          style: GoogleFonts.poppins(
-            fontSize: 10.sp,
-            fontWeight: FontWeight.w600,
-            color: _navy,
-          ),
-        ),
-      ],
     );
   }
 
@@ -1793,13 +1741,61 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
     return addr ?? 'Location not available';
   }
 
-  String _formatPrice(dynamic v) {
-    num? n;
-    if (v is num) {
-      n = v;
-    } else if (v != null) {
-      n = double.tryParse(v.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+  num? _unwrapNumericPrice(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v > 0 ? v : null;
+    if (v is Map) {
+      final candidate = v['amount'] ??
+          v['price'] ??
+          v['value'] ??
+          v['total'] ??
+          v['totalPrice'] ??
+          v['expectedPrice'] ??
+          v['askingPrice'];
+      return _unwrapNumericPrice(candidate);
     }
+    final cleaned = v.toString().replaceAll(',', '').trim();
+    if (cleaned.isEmpty) return null;
+    final direct = double.tryParse(cleaned);
+    if (direct != null) return direct > 0 ? direct : null;
+    final match = RegExp(r'[0-9]+(?:\.[0-9]+)?').firstMatch(cleaned);
+    if (match == null) return null;
+    final parsed = double.tryParse(match.group(0)!);
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  dynamic _extractPriceValue(Map p, SellerPropertyBrief? brief) {
+    if (brief?.price != null && brief!.price! > 0) {
+      return brief.price;
+    }
+    for (final key in [
+      'price',
+      'rent',
+      'pricing',
+      'priceDetails',
+      'expectedPrice',
+      'askingPrice',
+      'monthlyRent',
+      'rentAmount',
+      'expectedRent',
+      'totalPrice',
+      'salePrice',
+      'amount',
+    ]) {
+      final parsed = _unwrapNumericPrice(p[key]);
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    if (p['property'] is Map) {
+      return _extractPriceValue(p['property'] as Map, null);
+    }
+    if (p['details'] is Map) {
+      return _extractPriceValue(p['details'] as Map, null);
+    }
+    return null;
+  }
+
+  String _formatPrice(dynamic v) {
+    final num? n = _unwrapNumericPrice(v);
     if (n == null || n <= 0) return 'Price on request';
     String trim(double x) =>
         x.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');

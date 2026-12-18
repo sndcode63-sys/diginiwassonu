@@ -375,8 +375,13 @@ class SellerPropertyBrief {
 
     final price = _toNum(
       json['price'] ??
-      (json['rent'] is Map ? json['rent']['amount'] : null) ??
+      json['rent'] ??
+      json['pricing'] ??
       json['expectedPrice'] ??
+      json['askingPrice'] ??
+      json['monthlyRent'] ??
+      json['rentAmount'] ??
+      json['expectedRent'] ??
       json['amount'],
     );
 
@@ -457,13 +462,25 @@ class SellerPropertyBrief {
 
   static num? _toNum(dynamic v) {
     if (v == null) return null;
-    if (v is num) return v;
+    if (v is num) return v > 0 ? v : null;
     if (v is Map) {
-      final amt = v['amount'] ?? v['price'] ?? v['value'];
-      if (amt is num) return amt;
-      return num.tryParse(amt?.toString() ?? '');
+      final amt = v['amount'] ??
+          v['price'] ??
+          v['value'] ??
+          v['total'] ??
+          v['totalPrice'] ??
+          v['expectedPrice'] ??
+          v['askingPrice'];
+      return _toNum(amt);
     }
-    return num.tryParse(v.toString());
+    final s = v.toString().replaceAll(',', '').trim();
+    if (s.isEmpty) return null;
+    final direct = num.tryParse(s);
+    if (direct != null) return direct > 0 ? direct : null;
+    final match = RegExp(r'[0-9]+(?:\.[0-9]+)?').firstMatch(s);
+    if (match == null) return null;
+    final parsed = num.tryParse(match.group(0)!);
+    return (parsed != null && parsed > 0) ? parsed : null;
   }
 
   static int _toInt(dynamic v) {

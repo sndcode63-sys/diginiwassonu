@@ -22,6 +22,7 @@ import '../../../features/partner/controllers/lead_controller.dart';
 import '../controllers/property_details_controller.dart';
 import '../models/niwas_ai_models.dart';
 import '../models/property_review_model.dart';
+import '../utils/property_highlights_builder.dart';
 import '../../../features/partner/controllers/visit_controller.dart';
 
 import '../../../features/partner/models/request_visit_model.dart';
@@ -36,6 +37,7 @@ import '../../partner/data/agent_repo.dart';
 import '../../partner/data/lead_repository.dart';
 import '../../partner/data/visit_repository.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../features/partner/presentation/boost_property_screen.dart';
 import 'widgets/service_stories_section.dart';
@@ -155,6 +157,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   Future<List<_NearbyPlace>>? _nearbyFuture;
   _NearbyPlace? _selectedPlace;
   GoogleMapController? _locMapCtrl;
+  BitmapDescriptor? _propertyPinIcon;
   bool _showAllNearby = false;
   String _nearbyActiveTab = 'All (20 KM)';
 
@@ -197,10 +200,17 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   void initState() {
     super.initState();
     _detectPartnerRole();
+    _loadPropertyPinIcon();
     _pageController = PageController();
     _scrollController.addListener(_onScroll);
     _initializeSavedStatus();
     _shine.repeat();
+  }
+
+  Future<void> _loadPropertyPinIcon() async {
+    final icon = await MapMarkerIconHelper.getPropertyMarkerIcon(size: 88);
+    if (!mounted) return;
+    setState(() => _propertyPinIcon = icon);
   }
 
   @override
@@ -344,20 +354,6 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     return '₹ $str / sq.ft';
   }
 
-  /// Specifications map se kisi bhi keyword ka value nikalta hai
-  /// (e.g. 'bathroom', 'parking').
-  String _spec(List<String> keys) {
-    if (!controller.hasSpecifications) return '';
-    for (final e in controller.specifications.entries) {
-      final k = e.key.toString().toLowerCase();
-      if (keys.any((x) => k.contains(x))) {
-        final v = e.value.toString().trim();
-        if (_has(v)) return v;
-      }
-    }
-    return '';
-  }
-
   Future<String?> _getBuyerId() async {
     String? buyerId = await StorageService.instance.buyerId;
     if (buyerId == null || buyerId.isEmpty) {
@@ -494,28 +490,16 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       final serverMsg = _leadController.submitMessage.value;
       final isDup = _leadController.isDuplicate.value;
 
-      if (ok) {
+      if (ok || isDup) {
         await StorageService.instance.addEnquiryPropertyId(propertyId);
         if (showSuccessToast) {
-          if (isDup) {
-            AppToast.showInfo(serverMsg != null && serverMsg.isNotEmpty
-                ? serverMsg
-                : 'An active lead already exists for this buyer and property');
-          } else {
-            AppToast.showSuccess(serverMsg != null && serverMsg.isNotEmpty
-                ? serverMsg
-                : 'Lead generated successfully');
-          }
+          _showEnquirySentPopupDialog();
         }
         return true;
       } else {
         final errMsg = _leadController.submitError.value ?? serverMsg;
         if (errMsg != null && errMsg.trim().isNotEmpty) {
-          if (isDup) {
-            AppToast.showInfo(errMsg.trim());
-          } else {
-            AppToast.showError(errMsg.trim());
-          }
+          AppToast.showError(errMsg.trim());
         } else {
           AppToast.showError('Unable to generate lead. Please try again.');
         }
@@ -1200,58 +1184,10 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     final ppsf = c.pricePerSqft;
     final isUnder = c.status.toLowerCase().contains('under');
 
-    final bedVal = _spec(['bedroom']);
-    final bhk = c.bhkLabel;
-    final bathVal = _spec(['bathroom']);
-    final parkVal = _spec(['parking']);
-    final areaVal = _has(c.sqft)
-        ? c.sqft
-        : _spec(['super built', 'carpet']);
-    final facing = c.facingDisplay.trim();
-
-    final stats = <(IconData, String, String)>[
-      if (_has(bedVal))
-        (
-          Icons.bed_outlined,
-          _clean(bedVal).toUpperCase().contains('BHK')
-              ? _clean(bedVal)
-              : '${_clean(bedVal)} BHK',
-          'Bedrooms'
-        )
-      else if (_has(bhk) &&
-          !bhk.toLowerCase().contains('bath') &&
-          !bhk.toLowerCase().contains('bhk') &&
-          bhk.toLowerCase() != 'residential')
-        (Icons.apartment_rounded, _clean(bhk), 'Type'),
-      if (_has(bathVal))
-        (Icons.bathtub_outlined, _clean(bathVal), 'Baths'),
-      if (_has(areaVal))
-        (Icons.square_foot_rounded, _clean(areaVal), 'Area'),
-      ...() {
-        final raw = c.property;
-        final pLen = raw['propertyLength'];
-        final pWid = raw['propertyWidth'];
-        final dUnit = raw['dimensionUnit']?.toString() ?? 'Feet';
-        final lenVal = pLen is num ? pLen.toDouble() : double.tryParse(pLen?.toString() ?? '');
-        final widVal = pWid is num ? pWid.toDouble() : double.tryParse(pWid?.toString() ?? '');
-        if (lenVal != null && lenVal > 0 && widVal != null && widVal > 0) {
-          final lStr = lenVal == lenVal.roundToDouble() ? '${lenVal.toInt()}' : '$lenVal';
-          final wStr = widVal == widVal.roundToDouble() ? '${widVal.toInt()}' : '$widVal';
-          return [(Icons.straighten_rounded, '$lStr × $wStr $dUnit', 'Dimensions')];
-        }
-        return <(IconData, String, String)>[];
-      }(),
-      if (_has(parkVal))
-        (Icons.local_parking_rounded, _clean(parkVal), 'Parking'),
-      if (_has(c.furnishing))
-        (Icons.chair_outlined, _clean(c.furnishing), 'Furnishing'),
-      if (_has(facing))
-        (
-        Icons.explore_outlined,
-        facing.toLowerCase().contains('facing') ? facing : '$facing Facing',
-        'Facing'
-        ),
-    ];
+    final stats = PropertyHighlightsBuilder.build(
+      c.propertyModel.value,
+      Map<String, dynamic>.from(c.property),
+    );
 
     return Padding(
       padding: EdgeInsets.fromLTRB(18.w, 2.h, 18.w, 0),
@@ -1364,7 +1300,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     );
   }
 
-  Widget _buildStatsRow(List<(IconData, String, String)> stats) {
+  Widget _buildStatsRow(List<PropertyHighlightItem> stats) {
     return SizedBox(
       height: 78.h,
       child: ListView.separated(
@@ -1374,36 +1310,36 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
         itemCount: stats.length,
         separatorBuilder: (_, __) => SizedBox(width: 10.w),
         itemBuilder: (_, i) {
-          final value = stats[i].$2;
-          final isNumeric = RegExp(r'^\d+$').hasMatch(value.trim());
-          final text = isNumeric ? '$value ${stats[i].$3}' : value;
+          final item = stats[i];
           return TweenAnimationBuilder<double>(
             tween: Tween(begin: 0.85, end: 1),
             duration: Duration(milliseconds: 380 + i * 90),
             curve: Curves.easeOutBack,
             builder: (context, v, w) =>
                 Transform.scale(scale: v, child: w),
-            child: Container(
-              width: 96.w,
-              padding: EdgeInsets.symmetric(horizontal: 8.w),
-              decoration: BoxDecoration(
-                color: _tile,
-                borderRadius: BorderRadius.circular(14.r),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(stats[i].$1, size: 24.sp, color: _ink),
-                  SizedBox(height: 7.h),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      style: _t(12.sp, FontWeight.w500, _ink),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: 96.w, maxWidth: 142.w),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w),
+                decoration: BoxDecoration(
+                  color: _tile,
+                  borderRadius: BorderRadius.circular(14.r),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(item.icon, size: 24.sp, color: _ink),
+                    SizedBox(height: 7.h),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        item.value,
+                        maxLines: 1,
+                        style: _t(12.sp, FontWeight.w500, _ink),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -2016,7 +1952,11 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       Marker(
         markerId: const MarkerId('property_location_marker'),
         position: target,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        icon: _propertyPinIcon ??
+            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        anchor: _propertyPinIcon != null
+            ? const Offset(0.5, 0.5)
+            : const Offset(0.5, 1.0),
         infoWindow: InfoWindow(
           title: controller.title.isNotEmpty ? controller.title : 'Property Location',
           snippet: controller.address,
@@ -4142,49 +4082,7 @@ class _ConnectPartnerSheetState extends State<_ConnectPartnerSheet> {
   }
 
   void _showLeadGeneratedPopup() {
-    Get.dialog(
-      CupertinoAlertDialog(
-        title: Padding(
-          padding: EdgeInsets.only(bottom: 4.h),
-          child: Text(
-            'Your enquiry has been sent',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF0F172A),
-            ),
-          ),
-        ),
-        content: Padding(
-          padding: EdgeInsets.only(top: 4.h),
-          child: Text(
-            'A verified DigiNiwas Partner has received your enquiry and will contact you about this property.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 13.sp,
-              color: const Color(0xFF475569),
-              height: 1.4,
-            ),
-          ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Get.back(),
-            child: Text(
-              'Got it',
-              style: GoogleFonts.inter(
-                fontSize: 15.sp,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF0A5C4A),
-              ),
-            ),
-          ),
-        ],
-      ),
-      barrierDismissible: true,
-    );
+    _showEnquirySentPopupDialog();
   }
 
   Future<void> _submitCallbackRequest() async {
@@ -4227,30 +4125,17 @@ class _ConnectPartnerSheetState extends State<_ConnectPartnerSheet> {
     final serverMsg = _leadController.submitMessage.value;
     final isDup = _leadController.isDuplicate.value;
 
-    if (!success) {
+    if (!success && !isDup) {
       final err = _leadController.submitError.value ?? serverMsg ?? 'Could not send your request. Please try again.';
-      if (isDup) {
-        AppToast.showInfo(err);
-      } else {
-        AppToast.showError(err);
-      }
+      AppToast.showError(err);
       return;
     }
 
     await StorageService.instance.addEnquiryPropertyId(propertyId);
 
-    if (isDup) {
-      AppToast.showInfo(serverMsg != null && serverMsg.isNotEmpty
-          ? serverMsg
-          : 'An active lead already exists for this buyer and property');
-    } else {
-      AppToast.showSuccess(serverMsg != null && serverMsg.isNotEmpty
-          ? serverMsg
-          : 'Lead generated successfully');
-    }
-
     if (!mounted) return;
     setState(() => _callbackSent = true);
+    _showEnquirySentPopupDialog();
   }
 
   @override
@@ -7385,6 +7270,52 @@ class _SimilarPropertiesScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+void _showEnquirySentPopupDialog() {
+  Get.dialog(
+    CupertinoAlertDialog(
+      title: Padding(
+        padding: EdgeInsets.only(bottom: 4.h),
+        child: Text(
+          'Your enquiry has been sent',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 16.sp,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF0F172A),
+          ),
+        ),
+      ),
+      content: Padding(
+        padding: EdgeInsets.only(top: 4.h),
+        child: Text(
+          'A verified DigiNiwas Partner has received your enquiry and will contact you about this property.',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 13.sp,
+            color: const Color(0xFF475569),
+            height: 1.4,
+          ),
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Get.back(),
+          child: Text(
+            'Got it',
+            style: GoogleFonts.inter(
+              fontSize: 15.sp,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF0A5C4A),
+            ),
+          ),
+        ),
+      ],
+    ),
+    barrierDismissible: true,
+  );
 }
 
 

@@ -261,21 +261,108 @@ class PropertyModel {
     final distanceKm = json['distanceKm'];
     final sameCity = json['sameCity'] as bool?;
 
+    final specs = json['specifications'] is Map
+        ? Map<String, dynamic>.from(json['specifications'] as Map)
+        : const <String, dynamic>{};
+    final furnMap = json['furnishing'] is Map
+        ? Map<String, dynamic>.from(json['furnishing'] as Map)
+        : const <String, dynamic>{};
+    final areaList = json['areaDetails'] is List ? json['areaDetails'] as List : const [];
+
+    dynamic areaByType(List<String> typeKeywords) {
+      for (final item in areaList) {
+        if (item is Map) {
+          final type = (item['type'] ?? '').toString().toLowerCase();
+          final val = item['value'];
+          if (val != null &&
+              val.toString().trim().isNotEmpty &&
+              val.toString().trim() != '0' &&
+              typeKeywords.any((kw) => type.contains(kw))) {
+            final unit = (item['unit'] ?? '').toString().trim();
+            return unit.isNotEmpty && !val.toString().toLowerCase().contains('sq')
+                ? '$val $unit'
+                : val;
+          }
+        }
+      }
+      return null;
+    }
+
     // 6. Specs
-    final bedrooms = json['bedrooms'] ?? json['bhk'];
-    final bathrooms = json['bathrooms'] ?? json['baths'];
-    final balconies = json['balconies'] ?? json['balcony'];
-    final facing = _firstNonEmptyString(json, ['facing', 'direction']);
-    final furnishing = _firstNonEmptyString(json, ['furnishing', 'furnishStatus', 'statusFurnishing']);
-    final floorNo = json['floorNo'] ?? json['floor'] ?? json['floorNumber'];
-    final totalFloors = json['totalFloors'] ?? json['total_floors'] ?? json['floors'];
-    final carpetArea = json['carpetArea'] ?? json['carpet_area'];
+    final bedrooms = json['bedrooms'] ?? json['bhk'] ?? specs['bedrooms'] ?? specs['bhk'];
+    final bathrooms = json['bathrooms'] ?? json['baths'] ?? specs['bathrooms'] ?? specs['baths'];
+    final balconies = json['balconies'] ?? json['balcony'] ?? specs['balconies'] ?? specs['balcony'];
+    final facing = _firstNonEmptyString(json, ['facing', 'direction']).isNotEmpty
+        ? _firstNonEmptyString(json, ['facing', 'direction'])
+        : _firstNonEmptyString(specs, ['facing', 'direction']);
+    final furnishingFromMap = _firstNonEmptyString(furnMap, ['status', 'furnishingStatus', 'name']);
+    final furnishing = furnishingFromMap.isNotEmpty
+        ? furnishingFromMap
+        : (_firstNonEmptyString(
+            json,
+            ['furnishingStatus', 'furnishStatus', 'statusFurnishing', 'officeFitout', 'fitoutStatus'],
+          ).isNotEmpty
+            ? _firstNonEmptyString(
+                json,
+                ['furnishingStatus', 'furnishStatus', 'statusFurnishing', 'officeFitout', 'fitoutStatus'],
+              )
+            : (json['furnishing'] is String
+                ? _firstNonEmptyString(json, ['furnishing'])
+                : _firstNonEmptyString(specs, ['furnishing', 'furnishingStatus', 'officeFitout', 'fitoutStatus'])));
+    final floorNo = json['floorNo'] ??
+        json['floor'] ??
+        json['floorNumber'] ??
+        json['propertyFloor'] ??
+        json['retailFloorLocation'] ??
+        specs['propertyFloor'] ??
+        specs['floorNo'] ??
+        specs['floor'] ??
+        specs['retailFloorLocation'];
+    final totalFloors = json['totalFloors'] ??
+        json['total_floors'] ??
+        json['floors'] ??
+        json['villaFloors'] ??
+        specs['totalFloorCount'] ??
+        specs['totalFloors'] ??
+        specs['villaFloors'];
+    final carpetArea = json['carpetArea'] ??
+        json['carpet_area'] ??
+        specs['carpetArea'] ??
+        areaByType(['carpet']);
     final superBuiltUpArea = json['superBuiltUpArea'] ??
         json['superBuiltupArea'] ??
         json['super_built_up_area'] ??
+        json['builtUpArea'] ??
+        specs['superBuiltupArea'] ??
+        specs['builtUpArea'] ??
+        areaByType(['built', 'super']) ??
         json['sqft'] ??
-        json['area'];
-    final parking = _firstNonEmptyString(json, ['parking', 'parkingSlots', 'carParking']);
+        json['area'] ??
+        json['propertySize'] ??
+        (areaList.isNotEmpty && areaList.first is Map ? (areaList.first as Map)['value'] : null);
+    String parking = _firstNonEmptyString(json, [
+      'parking',
+      'parkingSlots',
+      'carParking',
+      'carPorch',
+      'carPorchCapacity',
+      'customerParking',
+      'retailCustomerParking',
+    ]);
+    if (parking.isEmpty) {
+      parking = _firstNonEmptyString(specs, [
+        'parking',
+        'carPorchCapacity',
+        'customerParking',
+        'retailCustomerParking',
+      ]);
+    }
+    if (parking.isEmpty) {
+      final cov = int.tryParse(specs['coveredParking']?.toString() ?? '') ?? 0;
+      final open = int.tryParse(specs['openParking']?.toString() ?? '') ?? 0;
+      final totalPark = cov + open;
+      if (totalPark > 0) parking = '$totalPark';
+    }
 
     // 7. Status & Verification
     String status = _firstNonEmptyString(json, [
@@ -464,16 +551,26 @@ class PropertyModel {
     return cat.contains('commercial') ||
         cat.contains('office') ||
         cat.contains('shop') ||
+        cat.contains('showroom') ||
         cat.contains('warehouse') ||
         cat.contains('industrial') ||
+        cat.contains('co-working') ||
+        cat.contains('coworking') ||
         pType.contains('commercial') ||
         pType.contains('office') ||
         pType.contains('shop') ||
+        pType.contains('showroom') ||
+        pType.contains('retail') ||
         pType.contains('warehouse') ||
         pType.contains('industrial') ||
+        pType.contains('co-working') ||
+        pType.contains('coworking') ||
+        pType.contains('it/sez') ||
         t.contains('commercial') ||
         t.contains('office') ||
-        t.contains('shop');
+        t.contains('shop') ||
+        t.contains('showroom') ||
+        t.contains('warehouse');
   }
 
   /// Clean BHK string e.g. "3 BHK" or "Plot" or "Commercial"
@@ -500,7 +597,15 @@ class PropertyModel {
     final area = superBuiltUpArea ?? carpetArea;
     if (area != null && area.toString().trim() != '0' && area.toString().trim().isNotEmpty) {
       final str = area.toString().trim();
-      return str.contains('sq') ? str : '$str sq.ft';
+      final lower = str.toLowerCase();
+      final hasUnit = lower.contains('sq') ||
+          lower.contains('ft') ||
+          lower.contains('yd') ||
+          lower.contains('yard') ||
+          lower.contains('acre') ||
+          lower.contains('hect') ||
+          lower.contains('gaj');
+      return hasUnit ? str : '$str sq.ft';
     }
     return '';
   }
@@ -563,7 +668,18 @@ class PropertyModel {
       if (value == null) return;
       final str = value.toString().trim();
       if (str.isNotEmpty && str.toLowerCase() != 'null' && str != '0') {
-        specs[label] = suffix != null ? '$str $suffix' : str;
+        if (suffix != null) {
+          final lower = str.toLowerCase();
+          final hasUnit = lower.contains('sq') ||
+              lower.contains('ft') ||
+              lower.contains('yd') ||
+              lower.contains('yard') ||
+              lower.contains('acre') ||
+              lower.contains('hect');
+          specs[label] = hasUnit ? str : '$str $suffix';
+        } else {
+          specs[label] = str;
+        }
       }
     }
 

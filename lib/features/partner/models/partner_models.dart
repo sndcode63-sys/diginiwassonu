@@ -1213,10 +1213,16 @@ class SellerBoostRequestModel {
   final Map<String, dynamic> raw;
 
   Map<String, dynamic> get _propertyMap {
-    if (raw['propertyId'] is Map) return Map<String, dynamic>.from(raw['propertyId'] as Map);
-    if (raw['property'] is Map) return Map<String, dynamic>.from(raw['property'] as Map);
-    if (raw['propertySnapshot'] is Map) return Map<String, dynamic>.from(raw['propertySnapshot'] as Map);
-    if (raw['target'] is Map) return Map<String, dynamic>.from(raw['target'] as Map);
+    for (final key in [
+      'propertyId',
+      'propertyMongoId',
+      'property',
+      'propertyDetails',
+      'propertySnapshot',
+      'target',
+    ]) {
+      if (raw[key] is Map) return Map<String, dynamic>.from(raw[key] as Map);
+    }
     return const {};
   }
 
@@ -1236,9 +1242,20 @@ class SellerBoostRequestModel {
       '';
 
   String get propertyId {
-    final direct = asString(raw['propertyId']);
-    if (direct != null && direct.isNotEmpty) return direct;
-    return asString(_propertyMap['_id']) ?? asString(_propertyMap['id']) ?? '';
+    for (final key in ['propertyMongoId', 'propertyId', 'property_id', 'propertyCode']) {
+      final v = raw[key];
+      if (v is Map) {
+        final id = asString(v['_id']) ?? asString(v['id']) ?? asString(v['propertyId']);
+        if (id != null && id.isNotEmpty) return id;
+      } else {
+        final s = asString(v);
+        if (s != null && s.isNotEmpty) return s;
+      }
+    }
+    return asString(_propertyMap['_id']) ??
+        asString(_propertyMap['id']) ??
+        asString(_propertyMap['propertyId']) ??
+        '';
   }
 
   String get propertyTitle {
@@ -1287,39 +1304,52 @@ class SellerBoostRequestModel {
   }
 
   String get propertyImage {
-    String rawUrl = '';
-    final direct = asString(raw['propertyImage']) ??
-        asString(raw['imageUrl']) ??
-        asString(raw['coverImage']) ??
-        asString(raw['thumbnail']);
-    if (direct != null && direct.isNotEmpty) rawUrl = direct;
-
-    if (rawUrl.isEmpty) {
-      final imgMap = asString(_propertyMap['imageUrl']) ??
-          asString(_propertyMap['coverImage']) ??
-          asString(_propertyMap['thumbnail']);
-      if (imgMap != null && imgMap.isNotEmpty) rawUrl = imgMap;
-    }
-
-    if (rawUrl.isEmpty) {
-      final media = _propertyMap['media'];
-      if (media is Map && media['images'] is List && (media['images'] as List).isNotEmpty) {
-        final first = (media['images'] as List).first;
-        if (first is String && first.isNotEmpty) rawUrl = first;
-        if (first is Map) {
-          rawUrl = asString(first['url']) ?? asString(first['path']) ?? asString(first['secure_url']) ?? '';
+    String extractFrom(dynamic src) {
+      if (src == null) return '';
+      if (src is String) return src.trim();
+      if (src is Map) {
+        for (final k in ['url', 'secure_url', 'imageUrl', 'path', 'src']) {
+          final s = asString(src[k]);
+          if (s != null && s.isNotEmpty) return s;
+        }
+        if (src['images'] is List && (src['images'] as List).isNotEmpty) {
+          return extractFrom((src['images'] as List).first);
         }
       }
+      if (src is List && src.isNotEmpty) {
+        return extractFrom(src.first);
+      }
+      return '';
     }
 
-    if (rawUrl.isEmpty) {
-      final photos = _propertyMap['photos'] ?? _propertyMap['images'] ?? _propertyMap['media'];
-      if (photos is List && photos.isNotEmpty) {
-        final first = photos.first;
-        if (first is String && first.isNotEmpty) rawUrl = first;
-        if (first is Map) {
-          rawUrl = asString(first['url']) ?? asString(first['path']) ?? asString(first['secure_url']) ?? '';
-        }
+    String rawUrl = '';
+    for (final key in [
+      'propertyImage',
+      'imageUrl',
+      'coverImage',
+      'thumbnail',
+      'image',
+      'media',
+      'images',
+      'photos',
+    ]) {
+      rawUrl = extractFrom(raw[key]);
+      if (rawUrl.isNotEmpty) break;
+    }
+
+    if (rawUrl.isEmpty && _propertyMap.isNotEmpty) {
+      for (final key in [
+        'propertyImage',
+        'imageUrl',
+        'coverImage',
+        'thumbnail',
+        'image',
+        'media',
+        'images',
+        'photos',
+      ]) {
+        rawUrl = extractFrom(_propertyMap[key]);
+        if (rawUrl.isNotEmpty) break;
       }
     }
 

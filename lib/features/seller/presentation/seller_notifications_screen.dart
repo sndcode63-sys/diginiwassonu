@@ -4,11 +4,13 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/models/notification_property_model.dart';
+import '../../../core/widgets/notification_property_card.dart';
+import '../../../core/utils/notification_navigation.dart';
 import '../controllers/seller_controller.dart';
 
 /// Presentation helper that adapts raw notification JSON from the backend
@@ -59,16 +61,17 @@ class _SellerNotificationItem {
             '',
       );
 
+  NotificationPropertyDetails? get property =>
+      NotificationPropertyDetails.fromNotification(raw);
+
   String get imageUrl {
-    final dataMap = raw['data'] is Map ? raw['data'] as Map : null;
-    final rawImg = (raw['image'] ??
-            raw['imageUrl'] ??
-            raw['propertyImage'] ??
-            dataMap?['imageUrl'] ??
-            dataMap?['propertyImage'] ??
-            dataMap?['image'])
-        ?.toString() ??
-        '';
+    final propCover = property?.coverImageUrl ?? '';
+    final rawImg = propCover.isNotEmpty
+        ? propCover
+        : raw['image']?.toString() ??
+            raw['imageUrl']?.toString() ??
+            raw['propertyImage']?.toString() ??
+            '';
     return ImageCase.sanitizeUrl(rawImg) ?? '';
   }
 
@@ -224,17 +227,11 @@ class _SellerNotificationsScreenState extends State<SellerNotificationsScreen> {
     return all.where((n) => n.category == _selectedCategory).toList();
   }
 
-  void _onNotificationTap(_SellerNotificationItem item) {
-    if (!item.isRead && item.id.isNotEmpty) {
-      _controller.markNotificationAsRead(item.id);
-    }
-
-    // Optional quick routing based on category
-    if (item.category == 'Properties') {
-      Get.toNamed(AppRoutes.myProperties);
-    } else if (item.category == 'Visits') {
-      Get.toNamed(AppRoutes.sellerInsights);
-    }
+  Future<void> _onNotificationTap(_SellerNotificationItem item) async {
+    await NotificationNavigation.handleEventTap(
+      Map<String, dynamic>.from(item.raw),
+      markRead: _controller.markNotificationAsRead,
+    );
   }
 
   void _markAllAsRead() {
@@ -663,6 +660,15 @@ class _SellerNotificationsScreenState extends State<SellerNotificationsScreen> {
                         color: Colors.black87,
                         height: 1.3,
                       ),
+                    ),
+                  ],
+                  if (item.property != null) ...[
+                    SizedBox(height: 8.h),
+                    NotificationPropertyCard(
+                      property: item.property!,
+                      accentColor: const Color(0xFF165A54),
+                      onViewProperty: () =>
+                          NotificationNavigation.openProperty(item.raw),
                     ),
                   ],
                   SizedBox(height: 8.h),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -10,6 +11,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/animation_utils.dart';
 import '../../../core/utils/app_utils.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -49,13 +51,45 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
   final PageController _mapPageCtrl = PageController(viewportFraction: 0.88);
   int _mapSelectedIndex = 0;
   Timer? _searchDebounce;
+  BitmapDescriptor? _markerIcon;
+  BitmapDescriptor? _selectedMarkerIcon;
+  Map<String, dynamic>? _popupProperty;
+  Offset? _popupOffset;
 
   @override
   void initState() {
     super.initState();
+    _loadMapIcons();
     if (_c.getAllKnownProperties().isEmpty && !_c.isLoading.value) {
       _c.loadHomeFeed();
     }
+  }
+
+  Future<void> _loadMapIcons() async {
+    final normal = await MapMarkerIconHelper.getPropertyMarkerIcon(size: 92);
+    final selected = await MapMarkerIconHelper.getPropertyMarkerIcon(selected: true, size: 92);
+    if (!mounted) return;
+    setState(() {
+      _markerIcon = normal;
+      _selectedMarkerIcon = selected;
+    });
+  }
+
+  Future<void> _updateExplorePopupOffset() async {
+    final p = _popupProperty;
+    final ctrl = _mapCtrl;
+    if (p == null || ctrl == null || !mounted) return;
+    final la = _lat(p);
+    final ln = _lng(p);
+    if (la == null || ln == null) return;
+    try {
+      final sc = await ctrl.getScreenCoordinate(LatLng(la, ln));
+      if (!mounted || _popupProperty == null) return;
+      final dpr = Platform.isAndroid ? MediaQuery.of(context).devicePixelRatio : 1.0;
+      setState(() {
+        _popupOffset = Offset(sc.x / dpr, sc.y / dpr);
+      });
+    } catch (_) {}
   }
 
   @override
@@ -1097,15 +1131,25 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
       final ln = _lng(p);
       if (la == null || ln == null || (la == 0 && ln == 0)) continue;
       final isSelected = i == safeIdx;
+      final icon = isSelected
+          ? (_selectedMarkerIcon ?? _markerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure))
+          : (_markerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen));
       markers.add(
         Marker(
           markerId: MarkerId(_propId(p).isNotEmpty ? _propId(p) : 'm_$i'),
           position: LatLng(la, ln),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            isSelected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
-          ),
+          icon: icon,
+          anchor: const Offset(0.5, 0.5),
+          zIndexInt: isSelected ? 2 : 1,
           onTap: () {
-            setState(() => _mapSelectedIndex = i);
+            setState(() {
+              _mapSelectedIndex = i;
+              _popupProperty = p;
+            });
+            _mapCtrl?.animateCamera(CameraUpdate.newLatLng(LatLng(la, ln))).then((_) {
+              _updateExplorePopupOffset();
+            });
+            _updateExplorePopupOffset();
             if (_mapPageCtrl.hasClients) {
               _mapPageCtrl.animateToPage(
                 i,
@@ -1127,7 +1171,23 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
           zoomControlsEnabled: false,
           markers: markers,
           onMapCreated: (c) => _mapCtrl = c,
+          onTap: (_) {
+            if (_popupProperty != null || _popupOffset != null) {
+              setState(() {
+                _popupProperty = null;
+                _popupOffset = null;
+              });
+            }
+          },
+          onCameraMove: (_) {
+            if (_popupProperty != null) _updateExplorePopupOffset();
+          },
+          onCameraIdle: () {
+            if (_popupProperty != null) _updateExplorePopupOffset();
+          },
         ),
+        if (_popupProperty != null && _popupOffset != null)
+          _buildExploreMarkerPopup(_popupProperty!, _popupOffset!),
         Positioned(
           top: 12.h,
           left: 0,
@@ -1696,4 +1756,162 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
       ),
     );
   }
+
+  Widget _buildExploreMarkerPopup(Map<String, dynamic> item, Offset markerPos) {
+    final size = MediaQuery.of(context).size;
+    final double cardWidth = 232.w.clamp(200.0, size.width - 24.0);
+    const double cardHeight = 92.0;
+    const double arrowHeight = 8.0;
+    const double markerClearance = 24.0;
+
+    final double left = (markerPos.dx - cardWidth / 2).clamp(
+      12.0,
+      (size.width - cardWidth - 12.0).clamp(12.0, double.infinity),
+    );
+    final double rawTop = markerPos.dy - markerClearance - cardHeight - arrowHeight;
+    final double maxTop = (size.height - cardHeight - arrowHeight - 250.h).clamp(64.0, size.height);
+    final double top = rawTop.clamp(64.0, maxTop);
+    final double arrowDx = (markerPos.dx - left - 7.0).clamp(14.0, cardWidth - 28.0);
+    final price = _propPrice(item);
+    final loc = _propLocality(item);
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: cardWidth,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => _openDetails(item),
+            child: Container(
+              height: cardHeight,
+              padding: EdgeInsets.all(8.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14.r),
+                border: Border.all(
+                  color: BuyerMorphicTheme.primaryGreen.withValues(alpha: 0.25),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10.r),
+                    child: ImageCase(
+                      url: _imageUrl(item),
+                      width: 68.w,
+                      height: 74.h,
+                      fit: BoxFit.cover,
+                      fallbackIcon: Icons.home_work_rounded,
+                    ),
+                  ),
+                  SizedBox(width: 9.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _propTitle(item),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: BuyerMorphicTheme.ink,
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => setState(() {
+                                _popupProperty = null;
+                                _popupOffset = null;
+                              }),
+                              child: Padding(
+                                padding: EdgeInsets.only(left: 4.w),
+                                child: Icon(Icons.close_rounded, size: 15.sp, color: BuyerMorphicTheme.muted),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (loc.isNotEmpty)
+                          Text(
+                            loc,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 10.sp,
+                              color: BuyerMorphicTheme.muted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                price > 0 ? formatPrice(price) : 'Price on Request',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: BuyerMorphicTheme.primaryGreen,
+                                ),
+                              ),
+                            ),
+                            Icon(Icons.arrow_forward_ios_rounded, size: 11.sp, color: BuyerMorphicTheme.primaryGreen),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: arrowDx),
+            child: CustomPaint(
+              size: const Size(14, arrowHeight),
+              painter: _ExploreMapTrianglePainter(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExploreMapTrianglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..lineTo(size.width, 0)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

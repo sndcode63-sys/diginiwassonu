@@ -9,6 +9,7 @@ import 'package:mime/mime.dart';
 import '../../../core/constants/api_constants.dart';
 import 'property_payload_builder.dart';
 import '../models/seller_model.dart';
+import '../models/seller_insights_model.dart';
 import '../../buyer/models/buyer_dashboard_model.dart';
 import '../../../core/network/api_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
@@ -345,11 +346,83 @@ class SellerRepository {
     }
   }
 
+  /// Get Seller Insights: GET /api/v1/sellers/me/insights
+  /// Supports `period` (7d|30d|90d|all) or `from`/`to` (YYYY-MM-DD, with
+  /// period=custom). Do not mix another period with dates.
+  Future<SellerInsightsModel> getSellerInsights({
+    String period = '30d',
+    String? from,
+    String? to,
+  }) async {
+    try {
+      final hasDates = (from != null && from.isNotEmpty) && (to != null && to.isNotEmpty);
+      final query = hasDates
+          ? {'period': 'custom', 'from': from, 'to': to}
+          : {'period': period};
+      final response = await _apiService.get(
+        ApiConstants.sellerInsights,
+        queryParameters: query,
+      );
+      final data = _asMap(response.data);
+      _throwIfUnsuccessful(data, fallback: 'Could not fetch seller insights.');
+      final stats = data['data'] is Map ? Map<String, dynamic>.from(data['data'] as Map) : const <String, dynamic>{};
+      return SellerInsightsModel.fromJson(stats);
+    } on DioException catch (e, st) {
+      AppLogger.e('Get Seller Insights failed', e, st);
+      throw SellerException(_extractMessage(e, fallback: 'Failed to load seller insights.'));
+    }
+  }
+
   /// Get Seller Properties: queries /v1/sellers/:id/properties,
   /// /newproperties/partner/:id, /newproperties/user/:id, etc., and merges locally created properties.
   Future<List<dynamic>> getSellerProperties(String id, {String? status}) async {
     final combined = <dynamic>[];
-    final seenIds = <String>{};
+    final indexByKey = <String, int>{};
+
+    bool hasValidPrice(Map item) {
+      dynamic pick(dynamic v) {
+        if (v == null) return null;
+        if (v is num) return v > 0 ? v : null;
+        if (v is Map) {
+          return pick(v['amount'] ?? v['price'] ?? v['value'] ?? v['total'] ?? v['totalPrice'] ?? v['expectedPrice'] ?? v['askingPrice']);
+        }
+        final match = RegExp(r'[0-9]+(?:\.[0-9]+)?').firstMatch(v.toString().replaceAll(',', '').trim());
+        if (match == null) return null;
+        final n = num.tryParse(match.group(0)!);
+        return (n != null && n > 0) ? n : null;
+      }
+
+      for (final key in ['price', 'rent', 'pricing', 'priceDetails', 'expectedPrice', 'askingPrice', 'monthlyRent', 'rentAmount', 'expectedRent', 'totalPrice', 'salePrice', 'amount']) {
+        if (pick(item[key]) != null) return true;
+      }
+      if (item['property'] is Map && hasValidPrice(item['property'] as Map)) return true;
+      return false;
+    }
+
+    void mergeItem(int idx, Map incoming) {
+      final existing = Map<String, dynamic>.from(combined[idx] as Map);
+      for (final entry in incoming.entries) {
+        final k = entry.key.toString();
+        final v = entry.value;
+        if (v == null) continue;
+        final cur = existing[k];
+        final isCurEmpty = cur == null ||
+            (cur is String && cur.trim().isEmpty) ||
+            (cur is num && cur <= 0) ||
+            (cur is List && cur.isEmpty) ||
+            (cur is Map && cur.isEmpty);
+        if (isCurEmpty || k == 'price' || k == 'rent' || k == 'pricing') {
+          if (k == 'price' || k == 'rent' || k == 'pricing') {
+            if (!hasValidPrice(existing) || v is num && v > 0 || v is Map && v.isNotEmpty) {
+              existing[k] = v;
+            }
+          } else {
+            existing[k] = v;
+          }
+        }
+      }
+      combined[idx] = existing;
+    }
 
     void addProperties(dynamic rawList) {
       if (rawList is List) {
@@ -364,13 +437,28 @@ class SellerRepository {
             final creatorRole = (item['creatorRole'] ?? item['role'] ?? item['userRole'])?.toString().toLowerCase().trim();
             if (creatorRole == 'partner' || creatorRole == 'agent') continue;
 
-            final key = (item['_id'] ?? item['id'] ?? item['propertyId'])?.toString();
-            if (key != null && key.isNotEmpty) {
-              if (seenIds.add(key)) {
-                combined.add(item);
+            final candidateKeys = <String>[
+              for (final k in ['_id', 'id', 'propertyId'])
+                if (item[k] != null && item[k].toString().trim().isNotEmpty) item[k].toString().trim(),
+            ];
+            int? existingIdx;
+            for (final ck in candidateKeys) {
+              if (indexByKey.containsKey(ck)) {
+                existingIdx = indexByKey[ck];
+                break;
+              }
+            }
+            if (existingIdx != null) {
+              mergeItem(existingIdx, item);
+              for (final ck in candidateKeys) {
+                indexByKey[ck] = existingIdx;
               }
             } else {
-              combined.add(item);
+              final newIdx = combined.length;
+              combined.add(Map<String, dynamic>.from(item));
+              for (final ck in candidateKeys) {
+                indexByKey[ck] = newIdx;
+              }
             }
           }
         }
@@ -391,26 +479,16 @@ class SellerRepository {
       }
     } catch (_) {}
 
-    // 1. Fetch from /v1/sellers/:id (seller profile endpoint returns data.properties)
-    // Only query /v1/sellers for valid 24-char hex MongoDB ObjectIds!
+    String? primaryMongoSellerId;
+    for (final qId in idsToQuery) {
+      if (_isValidMongoId(qId)) {
+        primaryMongoSellerId ??= qId;
+      }
+    }
+
+    // 1. Fetch from /v1/sellers/:id/properties first (richer property objects), then /v1/sellers/:id
     for (final qId in idsToQuery) {
       if (!_isValidMongoId(qId)) continue;
-      try {
-        final response = await _apiService.get(ApiConstants.getSellerById(qId));
-        final data = _asMap(response.data);
-        final d = data['data'];
-        if (d is Map && d['properties'] is List) {
-          addProperties(d['properties']);
-        } else if (data['properties'] is List) {
-          addProperties(data['properties']);
-        }
-      } on DioException catch (e) {
-        if (e.response?.statusCode != 404) {
-          AppLogger.w('Get Seller profile properties (/v1/sellers/$qId) notice: $e');
-        }
-      } catch (_) {}
-
-      // Also try /v1/sellers/:id/properties if server supports distinct sub-route
       try {
         final response = await _apiService.get(
           ApiConstants.getSellerProperties(qId),
@@ -430,9 +508,24 @@ class SellerRepository {
           AppLogger.w('Get Seller Properties (/v1/sellers/$qId/properties) notice: $e');
         }
       } catch (_) {}
+
+      try {
+        final response = await _apiService.get(ApiConstants.getSellerById(qId));
+        final data = _asMap(response.data);
+        final d = data['data'];
+        if (d is Map && d['properties'] is List) {
+          addProperties(d['properties']);
+        } else if (data['properties'] is List) {
+          addProperties(data['properties']);
+        }
+      } on DioException catch (e) {
+        if (e.response?.statusCode != 404) {
+          AppLogger.w('Get Seller profile properties (/v1/sellers/$qId) notice: $e');
+        }
+      } catch (_) {}
     }
 
-    // Try fetching platform live properties (/v1/properties) and match this seller's listings
+    // Try fetching platform live properties (/v1/properties) and merge/match this seller's listings
     try {
       final response = await _apiService.get(ApiConstants.createProperty);
       final data = _asMap(response.data);
@@ -445,7 +538,13 @@ class SellerRepository {
                 item['creatorId'] ??
                 (item['addedBy'] is Map ? item['addedBy']['userId'] : null) ??
                 (item['createdBy'] is Map ? (item['createdBy']['id'] ?? item['createdBy']['userId']) : null))?.toString();
-            if (sellerField != null && idsToQuery.contains(sellerField)) {
+            final itemIds = [
+              item['_id']?.toString(),
+              item['id']?.toString(),
+              item['propertyId']?.toString(),
+            ].whereType<String>().map((e) => e.trim()).where((e) => e.isNotEmpty);
+            final alreadyKnown = itemIds.any(indexByKey.containsKey);
+            if (alreadyKnown || (sellerField != null && idsToQuery.contains(sellerField))) {
               addProperties([item]);
             }
           }
@@ -453,7 +552,8 @@ class SellerRepository {
       }
     } catch (_) {}
 
-    // 2. For any properties loaded, check live status directly from backend if status is pending/submitted
+    // 2. Enrich any property still missing price or status in parallel
+    final enrichFutures = <Future<void>>[];
     for (int i = 0; i < combined.length; i++) {
       final item = combined[i];
       if (item is Map) {
@@ -464,21 +564,42 @@ class SellerRepository {
             currentStatus.contains('publish') ||
             item['isLive'] == true ||
             item['isActive'] == true;
+        final needsPrice = !hasValidPrice(item);
 
-        if (pId != null && pId.isNotEmpty && !isLiveOrActive) {
-          try {
-            final liveRes = await _apiService.get('/v1/properties/$pId');
-            final liveData = _asMap(liveRes.data);
-            final obj = liveData['data'] is Map
-                ? liveData['data']
-                : (liveData['property'] is Map ? liveData['property'] : liveData);
-            if (obj is Map && obj.isNotEmpty) {
-              combined[i] = Map<String, dynamic>.from(item)
-                ..addAll(Map<String, dynamic>.from(obj));
+        if (pId != null && pId.isNotEmpty && (!isLiveOrActive || needsPrice)) {
+          enrichFutures.add(() async {
+            if (needsPrice && primaryMongoSellerId != null) {
+              try {
+                final detailRes = await _apiService.get(
+                  ApiConstants.getSellerPropertyById(primaryMongoSellerId, pId),
+                );
+                final detailData = _asMap(detailRes.data);
+                final dObj = detailData['data'] is Map
+                    ? (detailData['data']['property'] is Map ? detailData['data']['property'] : detailData['data'])
+                    : (detailData['property'] is Map ? detailData['property'] : detailData);
+                if (dObj is Map && dObj.isNotEmpty) {
+                  mergeItem(i, dObj);
+                }
+              } catch (_) {}
             }
-          } catch (_) {}
+            if (!isLiveOrActive || !hasValidPrice(combined[i] as Map)) {
+              try {
+                final liveRes = await _apiService.get('/v1/properties/$pId');
+                final liveData = _asMap(liveRes.data);
+                final obj = liveData['data'] is Map
+                    ? (liveData['data']['property'] is Map ? liveData['data']['property'] : liveData['data'])
+                    : (liveData['property'] is Map ? liveData['property'] : liveData);
+                if (obj is Map && obj.isNotEmpty) {
+                  mergeItem(i, obj);
+                }
+              } catch (_) {}
+            }
+          }());
         }
       }
+    }
+    if (enrichFutures.isNotEmpty) {
+      await Future.wait(enrichFutures);
     }
 
     return combined;

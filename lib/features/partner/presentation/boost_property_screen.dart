@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:diginiwas/core/network/api_service.dart';
 import 'package:diginiwas/core/widgets/app_toast.dart';
 import 'package:diginiwas/core/widgets/app_image.dart';
 import 'package:diginiwas/features/partner/controllers/partner_home_controller.dart';
@@ -151,6 +152,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
   PartnerProperty? _selectedProperty;
   bool _isSubmitting = false;
   bool _isAccordionExpanded = true;
+  final Map<String, String> _fetchedSellerReqImages = {};
+  final Set<String> _fetchingSellerReqIds = {};
 
   PartnerHomeController get _controller => ensurePartnerHomeController();
 
@@ -2005,15 +2008,60 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
     });
   }
 
+  Future<void> _fetchMissingPropertyImage(String propertyId) async {
+    if (propertyId.isEmpty ||
+        _fetchedSellerReqImages.containsKey(propertyId) ||
+        !_fetchingSellerReqIds.add(propertyId)) {
+      return;
+    }
+    try {
+      final res = await ApiService.instance.get('/v1/properties/$propertyId');
+      final data = res.data;
+      if (data is Map) {
+        final obj = data['data'] is Map
+            ? (data['data']['property'] is Map ? data['data']['property'] : data['data'])
+            : (data['property'] is Map ? data['property'] : data);
+        if (obj is Map) {
+          final parsed = PartnerProperty(Map<String, dynamic>.from(obj));
+          final url = (parsed.imageUrl ?? '').isNotEmpty
+              ? parsed.imageUrl!
+              : (parsed.images.isNotEmpty ? parsed.images.first : '');
+          if (url.isNotEmpty && mounted) {
+            setState(() => _fetchedSellerReqImages[propertyId] = url);
+            return;
+          }
+        }
+      }
+      if (mounted) _fetchedSellerReqImages[propertyId] = '';
+    } catch (_) {
+      _fetchedSellerReqImages[propertyId] = '';
+    } finally {
+      _fetchingSellerReqIds.remove(propertyId);
+    }
+  }
+
   Widget _buildSellerRequestCard(SellerBoostRequestModel req) {
     final hasPhone = req.sellerPhone.trim().isNotEmpty;
     final cleanPhone = req.sellerPhone.replaceAll(RegExp(r'[^0-9+]'), '');
 
-    final matchedProp = _controller.properties.firstWhereOrNull((p) =>
-    p.id == req.propertyId ||
-        (p.raw['_id'] != null && p.raw['_id'].toString() == req.propertyId) ||
+    final candidateIds = <String>{
+      if (req.propertyId.isNotEmpty) req.propertyId,
+      if (req.raw['propertyMongoId'] != null) req.raw['propertyMongoId'].toString(),
+      if (req.raw['propertyCode'] != null) req.raw['propertyCode'].toString(),
+    };
+    final reqTitleLower = req.propertyTitle.trim().toLowerCase();
+    final allProps = [..._controller.properties, ..._controller.teamProperties];
+
+    final matchedProp = allProps.firstWhereOrNull((p) =>
+        candidateIds.contains(p.id) ||
+        (p.raw['_id'] != null && candidateIds.contains(p.raw['_id'].toString())) ||
         (p.raw['propertyId'] != null &&
-            p.raw['propertyId'].toString() == req.propertyId));
+            candidateIds.contains(p.raw['propertyId'].toString())) ||
+        (p.raw['propertyCode'] != null &&
+            candidateIds.contains(p.raw['propertyCode'].toString())) ||
+        (reqTitleLower.isNotEmpty &&
+            reqTitleLower != 'property' &&
+            p.title.trim().toLowerCase() == reqTitleLower));
 
     final propTitle =
     (req.propertyTitle.isNotEmpty && req.propertyTitle != 'Property')
@@ -2022,7 +2070,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
         ? matchedProp!.title
         : 'Boost Request Property');
 
-    final propImage = req.propertyImage.isNotEmpty
+    String propImage = req.propertyImage.isNotEmpty
         ? req.propertyImage
         : ((matchedProp != null &&
         matchedProp.imageUrl != null &&
@@ -2031,6 +2079,15 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
         : (matchedProp?.images.isNotEmpty == true
         ? matchedProp!.images.first
         : ''));
+
+    if (propImage.isEmpty && req.propertyId.isNotEmpty) {
+      final cached = _fetchedSellerReqImages[req.propertyId];
+      if (cached != null && cached.isNotEmpty) {
+        propImage = cached;
+      } else if (cached == null) {
+        _fetchMissingPropertyImage(req.propertyId);
+      }
+    }
 
     return Container(
       padding: EdgeInsets.all(14.w),

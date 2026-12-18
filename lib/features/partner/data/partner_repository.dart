@@ -197,6 +197,7 @@ class PartnerRepository {
         '${ApiConstants.partnerApplications}/$id/resend-otp',
         queryParameters: {'channel': normalized},
         data: {'channel': normalized},
+        options: Options(extra: {'skipAuth': true}),
       );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Could not resend OTP.');
@@ -212,14 +213,22 @@ class PartnerRepository {
       final alreadyVerified = lower.contains('already verified') ||
           lower.contains('already verify');
       if (alreadyVerified) {
+        final errData = asMap(e.response?.data is Map
+            ? (e.response!.data as Map)['data']
+            : null);
+        final vt = asString(errData['verificationToken']) ??
+            (e.response?.data is Map
+                ? asString((e.response!.data as Map)['verificationToken'])
+                : null);
+        if (vt != null && vt.isNotEmpty) {
+          await SecureStorageService.instance.savePartnerVerificationToken(vt);
+        }
         return {
           'success': true,
           'message': message,
           'alreadyVerified': true,
           'channel': normalized,
-          'data': asMap(e.response?.data is Map
-              ? (e.response!.data as Map)['data']
-              : null),
+          'data': errData,
         };
       }
       throw _exception(e, fallback: 'Could not resend OTP.');
@@ -234,6 +243,7 @@ class PartnerRepository {
       final response = await _api.patch(
         '${ApiConstants.partnerApplications}/$id/verify-email',
         data: {'otp': otp},
+        options: Options(extra: {'skipAuth': true}),
       );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Email verification failed.');
@@ -269,6 +279,7 @@ class PartnerRepository {
       final response = await _api.patch(
         '${ApiConstants.partnerApplications}/$id/verify-phone',
         data: payload,
+        options: Options(extra: {'skipAuth': true}),
       );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Phone verification failed.');
@@ -282,17 +293,22 @@ class PartnerRepository {
   }
 
   /// GET /v1/partner-applications/:id/onboarding-status (Bearer <verificationToken>)
-  Future<Map<String, dynamic>> getOnboardingStatus(String id) async {
-    final vt = await SecureStorageService.instance.getPartnerVerificationToken();
+  Future<Map<String, dynamic>> getOnboardingStatus(
+    String id, {
+    String? verificationToken,
+  }) async {
+    final vt = (verificationToken != null && verificationToken.trim().isNotEmpty)
+        ? verificationToken.trim()
+        : await SecureStorageService.instance.getPartnerVerificationToken();
     try {
       final response = await _api.get(
         ApiConstants.partnerOnboardingStatus(id),
         options: (vt != null && vt.isNotEmpty)
             ? Options(
-                extra: {'skipAuth': true},
+                extra: {'skipAuth': true, 'silentStatuses': [401, 403, 404]},
                 headers: {'Authorization': 'Bearer $vt'},
               )
-            : null,
+            : Options(extra: {'skipAuth': true, 'silentStatuses': [401, 403, 404]}),
       );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Could not load onboarding status.');
@@ -306,8 +322,14 @@ class PartnerRepository {
   }
 
   /// PATCH /v1/partner-applications/:id/onboarding-status  { "phone": "+91..." }
-  Future<Map<String, dynamic>> updateOnboardingPhone(String id, String phone) async {
-    final vt = await SecureStorageService.instance.getPartnerVerificationToken();
+  Future<Map<String, dynamic>> updateOnboardingPhone(
+    String id,
+    String phone, {
+    String? verificationToken,
+  }) async {
+    final vt = (verificationToken != null && verificationToken.trim().isNotEmpty)
+        ? verificationToken.trim()
+        : await SecureStorageService.instance.getPartnerVerificationToken();
     try {
       final response = await _api.patch(
         ApiConstants.partnerOnboardingStatus(id),
@@ -317,7 +339,7 @@ class PartnerRepository {
                 extra: {'skipAuth': true},
                 headers: {'Authorization': 'Bearer $vt'},
               )
-            : null,
+            : Options(extra: {'skipAuth': true}),
       );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Could not update phone number.');
@@ -463,14 +485,19 @@ class PartnerRepository {
 
   Future<List<PartnerProperty>> getUnassignedProperties() async {
     try {
-      final response =
-      await _api.get(ApiConstants.partnersUnassignedProperties);
+      final response = await _api.get(
+        ApiConstants.partnersUnassignedProperties,
+        options: Options(extra: {'silentStatuses': [403, 404]}),
+      );
       final body = _asMap(response.data);
       if (body['success'] == false) return const [];
       _ensureSuccess(body, fallback: 'Could not load unassigned properties.');
       return extractDataList(body).map(PartnerProperty.new).toList();
     } on DioException catch (e, st) {
-      // Partner tokens often get 403 Admin-only on this route.
+      final code = e.response?.statusCode;
+      if (code == 403 || code == 404) {
+        return const [];
+      }
       AppLogger.e('getUnassignedProperties failed', e, st);
       return const [];
     }
@@ -2126,7 +2153,10 @@ class PartnerRepository {
 
   Future<PublishingSummary> getPublishingSummary() async {
     try {
-      final response = await _api.get(ApiConstants.propertyPublishingSummary);
+      final response = await _api.get(
+        ApiConstants.propertyPublishingSummary,
+        options: Options(extra: {'silentStatuses': [403, 404]}),
+      );
       final body = _asMap(response.data);
       if (body['success'] == false) {
         return PublishingSummary(const {});
@@ -2134,6 +2164,10 @@ class PartnerRepository {
       _ensureSuccess(body, fallback: 'Could not load publishing summary.');
       return PublishingSummary.fromResponse(body);
     } on DioException catch (e, st) {
+      final code = e.response?.statusCode;
+      if (code == 403 || code == 404) {
+        return PublishingSummary(const {});
+      }
       AppLogger.e('getPublishingSummary failed', e, st);
       return PublishingSummary(const {});
     }
@@ -2302,36 +2336,48 @@ class PartnerRepository {
 
     // 1. Primary: GET /v1/promotions/partner-requests (auth token + optional partnerId)
     bool primarySucceeded = false;
+    bool forbidden = false;
     try {
       final response = await _api.get(
         ApiConstants.promotionsPartnerRequests,
         queryParameters: {
           if (partnerId != null && partnerId.isNotEmpty) 'partnerId': partnerId,
         },
+        options: Options(extra: {'silentStatuses': [403, 404]}),
       );
       final body = _asMap(response.data);
       if (body['success'] != false) {
         primarySucceeded = true;
         addFromList(extractDataList(body));
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403) forbidden = true;
     } catch (_) {}
 
     // 2. Fallback: GET /v1/promotions/partner-requests (token-only if partnerId query failed)
-    if (!primarySucceeded) {
+    if (!primarySucceeded && !forbidden) {
       try {
-        final response = await _api.get(ApiConstants.promotionsPartnerRequests);
+        final response = await _api.get(
+          ApiConstants.promotionsPartnerRequests,
+          options: Options(extra: {'silentStatuses': [403, 404]}),
+        );
         final body = _asMap(response.data);
         if (body['success'] != false) {
           primarySucceeded = true;
           addFromList(extractDataList(body));
         }
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 403) forbidden = true;
       } catch (_) {}
     }
 
     // 3. Legacy fallback: GET /promotions/partner-requests
-    if (!primarySucceeded) {
+    if (!primarySucceeded && !forbidden) {
       try {
-        final response = await _api.get('/promotions/partner-requests');
+        final response = await _api.get(
+          '/promotions/partner-requests',
+          options: Options(extra: {'silentStatuses': [403, 404]}),
+        );
         final body = _asMap(response.data);
         if (body['success'] != false) {
           addFromList(extractDataList(body));
@@ -2508,44 +2554,25 @@ class PartnerRepository {
 
     // 1. Primary: /visits/partner/:partnerId
     try {
-      final response = await _api.get('${ApiConstants.visitsByPartner}/$partnerId');
-      final body = _asMap(response.data);
-      if (body['success'] != false) {
-        final list = extractDataList(body);
-        if (list.isNotEmpty) {
-          return list.map(PartnerVisit.new).toList();
-        }
-      }
-    } catch (e) {
-      AppLogger.w('getPartnerVisits primary failed: $e');
-    }
-
-    // 2. Fallback: /v1/visits/partner/:partnerId
-    try {
-      final response = await _api.get(ApiConstants.getVisitsByPartner(partnerId));
-      final body = _asMap(response.data);
-      if (body['success'] != false) {
-        final list = extractDataList(body);
-        if (list.isNotEmpty) {
-          return list.map(PartnerVisit.new).toList();
-        }
-      }
-    } catch (e) {
-      AppLogger.w('getPartnerVisits v1 fallback failed: $e');
-    }
-
-    // 3. Fallback: /visits?partnerId=:partnerId
-    try {
       final response = await _api.get(
-        ApiConstants.visits,
-        queryParameters: {'partnerId': partnerId},
+        '${ApiConstants.visitsByPartner}/$partnerId',
+        options: Options(extra: {'silentStatuses': [403, 404]}),
       );
       final body = _asMap(response.data);
       if (body['success'] != false) {
-        final list = extractDataList(body);
-        if (list.isNotEmpty) {
-          return list.map(PartnerVisit.new).toList();
-        }
+        return extractDataList(body).map(PartnerVisit.new).toList();
+      }
+    } catch (_) {}
+
+    // 2. Fallback: /v1/visits/partner/:partnerId
+    try {
+      final response = await _api.get(
+        ApiConstants.getVisitsByPartner(partnerId),
+        options: Options(extra: {'silentStatuses': [403, 404]}),
+      );
+      final body = _asMap(response.data);
+      if (body['success'] != false) {
+        return extractDataList(body).map(PartnerVisit.new).toList();
       }
     } catch (_) {}
 
@@ -2554,11 +2581,18 @@ class PartnerRepository {
 
   Future<VisitsSummary> getVisitsSummary() async {
     try {
-      final response = await _api.get(ApiConstants.visitsSummary);
+      final response = await _api.get(
+        ApiConstants.visitsSummary,
+        options: Options(extra: {'silentStatuses': [403, 404]}),
+      );
       final body = _asMap(response.data);
       _ensureSuccess(body, fallback: 'Could not load visits summary.');
       return VisitsSummary.fromResponse(body);
     } on DioException catch (e, st) {
+      final code = e.response?.statusCode;
+      if (code == 403 || code == 404) {
+        return VisitsSummary(const {});
+      }
       AppLogger.e('getVisitsSummary failed', e, st);
       throw PartnerApiException(
         _extract(e, fallback: 'Could not load visits summary.'),
@@ -2693,17 +2727,13 @@ class PartnerRepository {
   /// Fetches dynamic sliding banners and advertisements from backend (NO static fallback)
   Future<List<Map<String, dynamic>>> getHomeBanners() async {
     for (final ep in [
-      '/v1/advertisements/public',
       '/v1/advertisements',
-      '/v1/cms/advertisements',
-      '/v1/ads/public',
-      '/v1/ads',
-      '/v1/cms/banners',
-      '/cms/banners',
-      '/banners',
     ]) {
       try {
-        final res = await _api.get(ep);
+        final res = await _api.get(
+          ep,
+          options: Options(extra: {'silentStatuses': [400, 403, 404]}),
+        );
         final d = res.data;
         if (d is Map && d['success'] != false) {
           final listRaw = d['advertisements'] ??
@@ -2738,7 +2768,34 @@ class PartnerRepository {
       } catch (_) {}
     }
 
-
+    // Fallback to Home Feed banners array if /v1/advertisements returned empty
+    try {
+      final res = await _api.get(
+        ApiConstants.homeFeed,
+        options: Options(extra: {'silentStatuses': [400, 403, 404]}),
+      );
+      final d = res.data;
+      if (d is Map && d['success'] != false) {
+        final inner = d['data'] is Map ? d['data'] : d;
+        final rawBanners = inner['banners'];
+        if (rawBanners is List && rawBanners.isNotEmpty) {
+          final list = <Map<String, dynamic>>[];
+          for (final b in rawBanners) {
+            if (b is Map) {
+              final map = Map<String, dynamic>.from(b);
+              final img = map['image'] ?? map['imageUrl'] ?? map['url'] ?? map['banner'] ?? map['src'] ?? map['heroImage'];
+              final String? imgUrl = img is String ? img : (img is Map ? (img['url'] ?? img['secure_url'])?.toString() : null);
+              if (imgUrl != null && imgUrl.isNotEmpty) {
+                map['imageUrl'] = imgUrl;
+                map['heroImage'] = imgUrl;
+              }
+              list.add(map);
+            }
+          }
+          if (list.isNotEmpty) return list;
+        }
+      }
+    } catch (_) {}
 
     return const [];
   }

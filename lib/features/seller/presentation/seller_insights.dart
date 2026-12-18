@@ -28,7 +28,14 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
   static const _tag = 'sellerInsightsScreen';
 
   late final SellerController _controller;
-  final RxInt _rangeDays = 30.obs;
+  final RxString _period = '30d'.obs;
+
+  static const Map<String, String> _periodOptions = {
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+    '90d': 'Last 90 days',
+    'all': 'All time',
+  };
 
   static const Color _navy = Color(0xFF0C233B);
   static const Color _mintBorder = Color(0xFFD5EEE2);
@@ -44,6 +51,7 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _controller.loadSellerHome();
+        _controller.loadSellerInsights(period: _period.value);
       }
     });
   }
@@ -94,38 +102,39 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF8),
       body: Obx(() {
-        final isFirstLoad =
+        final insights = _controller.sellerInsights.value;
+        final hasInsights = insights != null;
+        final insightsLoading = _controller.isInsightsLoading.value;
+        final isHomeFirstLoad =
             _controller.isHomeLoading.value && _controller.properties.isEmpty;
-        final rangeDays = _rangeDays.value;
+        final isFirstLoad = isHomeFirstLoad || (insightsLoading && !hasInsights);
+        final rangeDays = switch (_period.value) {
+          '7d' => 7,
+          '30d' => 30,
+          '90d' => 90,
+          _ => null,
+        };
         final now = DateTime.now();
-        final rangeStart = now.subtract(Duration(days: rangeDays));
-        final prevStart = rangeStart.subtract(Duration(days: rangeDays));
+        final rangeStart = rangeDays == null
+            ? DateTime.fromMillisecondsSinceEpoch(0)
+            : now.subtract(Duration(days: rangeDays));
 
         final leadsInRange = _controller.sellerLeads.where((l) {
           final d = _dateOf(l);
           return d != null && d.isAfter(rangeStart);
-        }).toList();
-        final leadsPrevRange = _controller.sellerLeads.where((l) {
-          final d = _dateOf(l);
-          return d != null && d.isAfter(prevStart) && d.isBefore(rangeStart);
         }).toList();
         final visitsInRange = _controller.sellerVisits.where((v) {
           final d = _dateOf(v);
           return d != null && d.isAfter(rangeStart);
         }).toList();
 
-        final enquiries = leadsInRange.length;
-        final prevEnquiries = leadsPrevRange.length;
-        final siteVisits = visitsInRange.isNotEmpty
-            ? visitsInRange.length
-            : _controller.siteVisitsCount.value;
-        final activeOffers = _controller.offersToReviewCount.value;
-
         final properties = _controller.properties;
-        final totalViews = properties.fold<int>(0, (sum, p) => sum + p.views);
-        final totalSaves = properties.fold<int>(0, (sum, p) => sum + p.saves);
-        final hasViewsData = properties.any((p) => p.views > 0);
-        final hasSavesData = properties.any((p) => p.saves > 0);
+        final totalViews = insights?.propertyViews ?? 0;
+        final totalSaves = insights?.savedByBuyers ?? 0;
+        final enquiries = insights?.enquiries ?? 0;
+        final siteVisits = insights?.siteVisits ?? 0;
+        final activeOffers = insights?.activeOffers ?? 0;
+        const unavailable = '—';
 
         final weekly =
         _weeklyBuckets(leadsInRange, visitsInRange, rangeStart, now);
@@ -138,7 +147,15 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
 
         return RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () => _controller.loadSellerHome(silent: true),
+          onRefresh: () async {
+            await Future.wait([
+              _controller.loadSellerHome(silent: true),
+              _controller.loadSellerInsights(
+                period: _period.value,
+                silent: true,
+              ),
+            ]);
+          },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(bottom: 110.h),
@@ -167,6 +184,10 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                           _buildErrorBanner(_controller.homeError.value),
                           SizedBox(height: 12.h),
                         ],
+                        if (_controller.insightsError.value.isNotEmpty) ...[
+                          _buildErrorBanner(_controller.insightsError.value),
+                          SizedBox(height: 12.h),
+                        ],
 
                         // Row 1: Property Views + Saved by Buyers
                         StaggeredSlideEntrance(
@@ -179,9 +200,10 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                                   iconBg: const Color(0xFFDCFCE7),
                                   iconColor: const Color(0xFF16A34A),
                                   label: 'PROPERTY VIEWS',
-                                  value: '$totalViews',
-                                  deltaLabel:
-                                  hasViewsData ? 'All listings' : 'No view data yet',
+                                  value: hasInsights ? '$totalViews' : unavailable,
+                                  deltaLabel: hasInsights
+                                      ? 'In selected period'
+                                      : 'Unavailable',
                                   colors: SellerStatPalettes.palette1,
                                   phaseOffset: 0.0,
                                   onTap: _goProperties,
@@ -194,9 +216,9 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                                   iconBg: const Color(0xFFE0F2FE),
                                   iconColor: const Color(0xFF0284C7),
                                   label: 'SAVED BY BUYERS',
-                                  value: '$totalSaves',
+                                  value: hasInsights ? '$totalSaves' : unavailable,
                                   deltaLabel:
-                                  hasSavesData ? 'Shortlisted' : 'No save data yet',
+                                      hasInsights ? 'Active saves' : 'Unavailable',
                                   colors: SellerStatPalettes.palette2,
                                   phaseOffset: 0.20,
                                   onTap: _goProperties,
@@ -218,8 +240,9 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                                   iconBg: const Color(0xFFFEF3C7),
                                   iconColor: const Color(0xFFD97706),
                                   label: 'ENQUIRIES',
-                                  value: '$enquiries',
-                                  delta: _deltaPercent(enquiries, prevEnquiries),
+                                  value: hasInsights ? '$enquiries' : unavailable,
+                                  deltaLabel:
+                                      hasInsights ? 'All lead statuses' : 'Unavailable',
                                   colors: SellerStatPalettes.palette3,
                                   phaseOffset: 0.40,
                                   onTap: _goPartner,
@@ -232,8 +255,10 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                                   iconBg: const Color(0xFFEDE9FE),
                                   iconColor: const Color(0xFF7C3AED),
                                   label: 'SITE VISITS',
-                                  value: '$siteVisits',
-                                  deltaLabel: 'Scheduled & done',
+                                  value: hasInsights ? '$siteVisits' : unavailable,
+                                  deltaLabel: hasInsights
+                                      ? '${insights.scheduledVisits} scheduled • ${insights.completedVisits} done'
+                                      : 'Unavailable',
                                   colors: SellerStatPalettes.palette4,
                                   phaseOffset: 0.60,
                                   onTap: _goPartner,
@@ -247,26 +272,18 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                         // Row 3: Active Offers
                         StaggeredSlideEntrance(
                           index: 2,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _animatedStatCard(
-                                  icon: Icons.local_offer_outlined,
-                                  iconBg: const Color(0xFFFCE7F3),
-                                  iconColor: const Color(0xFFDB2777),
-                                  label: 'ACTIVE OFFERS',
-                                  value: '$activeOffers',
-                                  deltaLabel: activeOffers > 0
-                                      ? 'Pending your review'
-                                      : 'No active offers yet',
-                                  colors: SellerStatPalettes.palette5,
-                                  phaseOffset: 0.80,
-                                  onTap: _goPartner,
-                                ),
-                              ),
-                              SizedBox(width: 12.w),
-                              const Expanded(child: SizedBox.shrink()),
-                            ],
+                          child: _animatedStatCard(
+                            icon: Icons.handshake_outlined,
+                            iconBg: const Color(0xFFDCFCE7),
+                            iconColor: const Color(0xFF16A34A),
+                            label: 'ACTIVE OFFERS',
+                            value: hasInsights ? '$activeOffers' : unavailable,
+                            deltaLabel: hasInsights
+                                ? 'Pending offers in selected period'
+                                : 'Unavailable',
+                            colors: SellerStatPalettes.palette1,
+                            phaseOffset: 0.80,
+                            onTap: _goPartner,
                           ),
                         ),
                         SizedBox(height: 18.h),
@@ -283,6 +300,8 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                             views: totalViews,
                             saves: totalSaves,
                             enquiries: enquiries,
+                            activeOffers: activeOffers,
+                            hasData: hasInsights,
                           ),
                         ),
                         SizedBox(height: 18.h),
@@ -403,11 +422,10 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
 
   Widget _buildRangeSelector() {
     return Obx(() {
-      final options = {7: 'Last 7 days', 30: 'Last 30 days', 90: 'Last 90 days'};
-      final currentLabel = options[_rangeDays.value] ?? 'Last 30 days';
+      final currentLabel = _periodOptions[_period.value] ?? 'Last 30 days';
 
       return GestureDetector(
-        onTap: () => _showRangePickerSheet(options),
+        onTap: () => _showRangePickerSheet(),
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
           decoration: BoxDecoration(
@@ -446,7 +464,7 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
     });
   }
 
-  void _showRangePickerSheet(Map<int, String> options) {
+  void _showRangePickerSheet() {
     Get.bottomSheet(
       Container(
         padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 24.h),
@@ -487,8 +505,8 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
               ),
             ),
             SizedBox(height: 16.h),
-            ...options.entries.map((entry) {
-              final isSelected = _rangeDays.value == entry.key;
+            ..._periodOptions.entries.map((entry) {
+              final isSelected = _period.value == entry.key;
               return Container(
                 margin: EdgeInsets.only(bottom: 8.h),
                 decoration: BoxDecoration(
@@ -522,8 +540,9 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                       color: _darkGreen, size: 20.sp)
                       : null,
                   onTap: () {
-                    _rangeDays.value = entry.key;
+                    _period.value = entry.key;
                     Get.back();
+                    _controller.loadSellerInsights(period: entry.key);
                   },
                 ),
               );
@@ -586,11 +605,6 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
         ],
       ),
     );
-  }
-
-  double? _deltaPercent(int current, int previous) {
-    if (previous == 0) return current == 0 ? null : 100.0;
-    return ((current - previous) / previous) * 100;
   }
 
   Widget _animatedStatCard({
@@ -834,8 +848,11 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
     required int views,
     required int saves,
     required int enquiries,
+    required int activeOffers,
+    required bool hasData,
   }) {
-    final maxVal = [views, saves, enquiries, 1].reduce((a, b) => a > b ? a : b);
+    final maxVal = [views, saves, enquiries, activeOffers, 1]
+        .reduce((a, b) => a > b ? a : b);
     return Container(
       padding: EdgeInsets.all(16.r),
       decoration: BoxDecoration(
@@ -851,21 +868,26 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
               style: GoogleFonts.poppins(
                   fontSize: 14.sp, fontWeight: FontWeight.w800, color: _navy)),
           SizedBox(height: 14.h),
-          _funnelRow('Views', views, maxVal, _darkGreen, _goProperties),
+          _funnelRow('Views', views, maxVal, _darkGreen, _goProperties, hasData),
           SizedBox(height: 12.h),
-          _funnelRow(
-              'Saves', saves, maxVal, const Color(0xFF0284C7), _goProperties),
+          _funnelRow('Saves', saves, maxVal, const Color(0xFF0284C7),
+              _goProperties, hasData),
           SizedBox(height: 12.h),
           _funnelRow('Enquiries', enquiries, maxVal, const Color(0xFFD97706),
-              _goPartner),
+              _goPartner, hasData),
+          SizedBox(height: 12.h),
+          _funnelRow('Offers', activeOffers, maxVal, const Color(0xFF16A34A),
+              _goPartner, hasData),
         ],
       ),
     );
   }
 
-  Widget _funnelRow(
-      String label, int value, int maxVal, Color color, VoidCallback onTap) {
-    final fraction = maxVal == 0 ? 0.0 : (value / maxVal).clamp(0.03, 1.0);
+  Widget _funnelRow(String label, int value, int maxVal, Color color,
+      VoidCallback onTap, bool hasData) {
+    final fraction = !hasData || maxVal == 0
+        ? 0.0
+        : (value / maxVal).clamp(0.03, 1.0);
     return _tappable(
       onTap: onTap,
       child: Row(
@@ -892,7 +914,7 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
           SizedBox(width: 10.w),
           SizedBox(
             width: 30.w,
-            child: Text('$value',
+            child: Text(hasData ? '$value' : '—',
                 textAlign: TextAlign.end,
                 style: GoogleFonts.poppins(
                     fontSize: 12.sp,

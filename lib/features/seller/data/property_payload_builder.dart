@@ -28,18 +28,22 @@ class PropertyPayloadBuilder {
     String propertyType = (rawFields['propertyType'] ?? 'Apartment').toString().trim();
     if (isCommercial) {
       final ptLower = propertyType.toLowerCase();
-      if (ptLower.contains('shop')) {
-        propertyType = 'Shop';
-      } else if (ptLower.contains('showroom')) {
-        propertyType = 'Showroom';
-      } else if (ptLower.contains('warehouse')) {
+      if (ptLower.contains('industrial') && (ptLower.contains('plot') || ptLower.contains('land'))) {
+        propertyType = 'Industrial Plot';
+      } else if (ptLower.contains('warehouse') || ptLower.contains('industrial shed')) {
         propertyType = 'Warehouse';
-      } else if (ptLower.contains('plot') || ptLower.contains('land')) {
-        propertyType = 'Land';
-      } else if (ptLower.contains('co-working') || ptLower.contains('coworking')) {
-        propertyType = 'Co-working Space';
       } else if (ptLower.contains('industrial')) {
         propertyType = 'Industrial Plot';
+      } else if (ptLower.contains('showroom')) {
+        propertyType = 'Showroom';
+      } else if (ptLower.contains('shop') || ptLower.contains('retail')) {
+        propertyType = 'Shop';
+      } else if (ptLower.contains('co-working') || ptLower.contains('coworking')) {
+        propertyType = 'Co-working Space';
+      } else if (ptLower.contains('it/sez') || ptLower.contains('sez') || ptLower.contains('it park')) {
+        propertyType = 'Office Space in IT/SEZ';
+      } else if (ptLower.contains('plot') || ptLower.contains('land')) {
+        propertyType = 'Land';
       } else {
         propertyType = 'Office Space';
       }
@@ -96,14 +100,39 @@ class PropertyPayloadBuilder {
     final rawAreaType = (rawFields['areaType'] ?? 'Built-up Area').toString();
     final areaType = rawAreaType.isNotEmpty ? rawAreaType : 'Built-up Area';
 
-    final areaDetails = [
-      {
+    String normalizeUnitLabel(String u) {
+      final l = u.toLowerCase();
+      if (l.contains('yd') || l.contains('yard')) return 'Sq. Yard';
+      if (l.contains('m') && !l.contains('marla')) return 'Sq. Meter';
+      if (l.contains('acre')) return 'Acre';
+      if (l.contains('hect')) return 'Hectare';
+      return 'Sq. Ft.';
+    }
+
+    final List<Map<String, dynamic>> areaDetails = [];
+    if (rawFields['areaDetails'] is List && (rawFields['areaDetails'] as List).isNotEmpty) {
+      for (final row in (rawFields['areaDetails'] as List)) {
+        if (row is Map) {
+          final v = double.tryParse(row['value']?.toString() ?? '');
+          if (v != null && v > 0) {
+            areaDetails.add({
+              'value': v,
+              'type': (row['type'] ?? areaType).toString(),
+              'unit': normalizeUnitLabel((row['unit'] ?? rawUnit).toString()),
+              'display': row['display'] == true,
+            });
+          }
+        }
+      }
+    }
+    if (areaDetails.isEmpty) {
+      areaDetails.add({
         'value': areaVal > 0 ? areaVal : 100.0,
         'type': areaType,
         'unit': unitName,
         'display': true,
-      }
-    ];
+      });
+    }
 
     // Location
     final city = (rawFields['city'] ?? 'Indore').toString().trim();
@@ -310,11 +339,38 @@ class PropertyPayloadBuilder {
     }
     if (waterSources.isEmpty) waterSources.add('Municipal Supply');
 
-    final specificationsObj = {
+    final rawParking = (rawFields['parking'] ??
+            rawFields['parkingSlots'] ??
+            rawFields['carPorch'] ??
+            rawFields['carPorchCapacity'] ??
+            rawFields['customerParking'] ??
+            rawFields['retailCustomerParking'] ??
+            '')
+        .toString()
+        .trim();
+    int coveredParkingCount = 0;
+    if (rawParking.isNotEmpty &&
+        !rawParking.toLowerCase().contains('none') &&
+        rawParking.toLowerCase() != 'no' &&
+        rawParking != '0') {
+      final numMatch = RegExp(r'\d+').firstMatch(rawParking);
+      coveredParkingCount = numMatch != null ? (int.tryParse(numMatch.group(0)!) ?? 1) : 1;
+    }
+
+    final rawRoadWidth = (rawFields['roadWidth'] ?? rawFields['plotRoadWidth'] ?? '').toString().trim();
+    final roadWidthNum = num.tryParse(rawRoadWidth.replaceAll(RegExp(r'[^0-9.]'), ''));
+
+    void putIfPresent(Map<String, dynamic> target, String key, dynamic value) {
+      if (value == null) return;
+      if (value is String && value.trim().isEmpty) return;
+      target[key] = value;
+    }
+
+    final specificationsObj = <String, dynamic>{
       'bathrooms': bathrooms,
-      'coveredParking': rawFields['parking']?.toString().toLowerCase().contains('none') == true ? 0 : 1,
+      'coveredParking': coveredParkingCount,
       'openParking': 0,
-      'powerBackup': true,
+      'powerBackup': rawFields['powerAvailable'] == true,
       'waterSources': waterSources,
       'liftAvailable': true,
       'locationAdvantages': <String>[],
@@ -322,13 +378,57 @@ class PropertyPayloadBuilder {
       'facing': facing,
       'view': view,
       'flooring': flooring,
-      'connectingRoadWidth': {'value': 30, 'unit': 'Feet'},
+      if (roadWidthNum != null && roadWidthNum > 0)
+        'connectingRoadWidth': {'value': roadWidthNum, 'unit': 'Feet'},
       'totalFloorCount': totalFloors,
-      'propertyFloor': floor,
+      'propertyFloor': rawFields['floor'] ?? floor,
       'towerBlock': '',
       'unitNo': '',
       'keepUnitNoPrivate': false,
     };
+
+    for (final k in const [
+      'parking',
+      'carPorch',
+      'carPorchCapacity',
+      'customerParking',
+      'propertyLength',
+      'propertyWidth',
+      'dimensionUnit',
+      'plotFrontWidth',
+      'plotDepthLength',
+      'plotDimensions',
+      'roadWidth',
+      'openSides',
+      'constructionAllowed',
+      'isCornerPlot',
+      'hasBoundaryWall',
+      'isGatedColony',
+      'landUse',
+      'permittedLandUse',
+      'roadAccess',
+      'powerAvailable',
+      'waterAvailable',
+      'workstations',
+      'cabins',
+      'meetingRooms',
+      'fitoutStatus',
+      'officeFitout',
+      'pantryType',
+      'washroomType',
+      'internet',
+      'access24x7',
+      'frontage',
+      'ceilingHeight',
+      'truckAccess',
+      'loadingDocks',
+      'powerLoad',
+      'flooringType',
+      'privateTerrace',
+      'villaFloors',
+    ]) {
+      putIfPresent(specificationsObj, k, rawFields[k]);
+    }
 
     // Amenities: array of valid Mongoose enum strings
     final List<String> cleanAmenities = [];
@@ -444,6 +544,31 @@ class PropertyPayloadBuilder {
       if (isRent) 'maintenance': maintenanceObj,
       if (!isCommercial) 'bhk': bhk,
       'areaDetails': areaDetails,
+      if (rawFields['propertyLength'] != null) 'propertyLength': rawFields['propertyLength'],
+      if (rawFields['propertyWidth'] != null) 'propertyWidth': rawFields['propertyWidth'],
+      if (rawFields['dimensionUnit'] != null) 'dimensionUnit': rawFields['dimensionUnit'],
+      if (rawFields['parking'] != null) 'parking': rawFields['parking'],
+      if (rawFields['roadWidth'] != null) 'roadWidth': rawFields['roadWidth'],
+      if (rawFields['plotDimensions'] != null) 'plotDimensions': rawFields['plotDimensions'],
+      if (rawFields['isCornerPlot'] != null) 'isCornerPlot': rawFields['isCornerPlot'],
+      if (rawFields['hasBoundaryWall'] != null) 'hasBoundaryWall': rawFields['hasBoundaryWall'],
+      if (rawFields['privateTerrace'] != null) 'privateTerrace': rawFields['privateTerrace'],
+      if (rawFields['landUse'] != null) 'landUse': rawFields['landUse'],
+      if (rawFields['permittedLandUse'] != null) 'permittedLandUse': rawFields['permittedLandUse'],
+      if (rawFields['roadAccess'] != null) 'roadAccess': rawFields['roadAccess'],
+      if (rawFields['powerAvailable'] != null) 'powerAvailable': rawFields['powerAvailable'],
+      if (rawFields['waterAvailable'] != null) 'waterAvailable': rawFields['waterAvailable'],
+      if (rawFields['workstations'] != null) 'workstations': rawFields['workstations'],
+      if (rawFields['cabins'] != null) 'cabins': rawFields['cabins'],
+      if (rawFields['meetingRooms'] != null) 'meetingRooms': rawFields['meetingRooms'],
+      if (rawFields['internet'] != null) 'internet': rawFields['internet'],
+      if (rawFields['access24x7'] != null) 'access24x7': rawFields['access24x7'],
+      if (rawFields['frontage'] != null) 'frontage': rawFields['frontage'],
+      if (rawFields['ceilingHeight'] != null) 'ceilingHeight': rawFields['ceilingHeight'],
+      if (rawFields['loadingDocks'] != null) 'loadingDocks': rawFields['loadingDocks'],
+      if (rawFields['truckAccess'] != null) 'truckAccess': rawFields['truckAccess'],
+      if (rawFields['flooringType'] != null) 'flooringType': rawFields['flooringType'],
+      if (rawFields['powerLoad'] != null) 'powerLoad': rawFields['powerLoad'],
       'availability': availabilityObj,
       'furnishing': furnishingObj,
       'specifications': specificationsObj,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -14,6 +15,7 @@ import '../../../core/network/api_service.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/storage/storage_service.dart';
+import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -69,6 +71,8 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
   List<BuyerMapItem> _allItems = [];
   List<BuyerMapItem> _filteredItems = [];
   BuyerMapItem? _selectedItem;
+  BuyerMapItem? _popupItem;
+  Offset? _popupOffset;
   int _selectedIndex = 0;
 
   final Map<String, BitmapDescriptor> _customIcons = {};
@@ -130,6 +134,10 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
 
   String _priceLabel(dynamic v) {
     if (v == null) return 'Price on Request';
+    if (v is Map) {
+      v = v['amount'] ?? v['price'] ?? v['value'] ?? v['total'] ?? v['expectedPrice'];
+      if (v == null) return 'Price on Request';
+    }
     num? n;
     if (v is num) {
       n = v;
@@ -602,6 +610,13 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
     String? markerType,
     bool isProperty = true,
   }) async {
+    if (isProperty) {
+      return MapMarkerIconHelper.getPropertyMarkerIcon(
+        selected: isSelected,
+        size: 96,
+      );
+    }
+
     // Marker shows only the price part (before " • locality, city")
     String label = priceText.split('•').first.trim();
     if (label.isEmpty || label.toLowerCase().contains('request') || label.length > 12) {
@@ -757,7 +772,9 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
           markerId: MarkerId(item.id),
           position: LatLng(item.latitude, item.longitude),
           icon: icon,
-          anchor: const Offset(0.5, 1.0),
+          anchor: item.isProperty
+              ? const Offset(0.5, 0.5)
+              : const Offset(0.5, 1.0),
           zIndexInt: isSelected ? 2 : 1,
           onTap: () {
             _selectItem(item);
@@ -773,10 +790,27 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
     }
   }
 
+  Future<void> _updatePopupOffset() async {
+    final item = _popupItem;
+    final ctrl = _mapController;
+    if (item == null || ctrl == null || !mounted) return;
+    try {
+      final sc = await ctrl.getScreenCoordinate(
+        LatLng(item.latitude, item.longitude),
+      );
+      if (!mounted || _popupItem?.id != item.id) return;
+      final dpr = Platform.isAndroid ? MediaQuery.of(context).devicePixelRatio : 1.0;
+      setState(() {
+        _popupOffset = Offset(sc.x / dpr, sc.y / dpr);
+      });
+    } catch (_) {}
+  }
+
   void _selectItem(BuyerMapItem item) {
     final index = _filteredItems.indexWhere((i) => i.id == item.id);
     setState(() {
       _selectedItem = item;
+      _popupItem = item;
       if (index != -1) {
         _selectedIndex = index;
       }
@@ -784,7 +818,8 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
 
     _mapController?.animateCamera(
       CameraUpdate.newLatLng(LatLng(item.latitude, item.longitude)),
-    );
+    ).then((_) => _updatePopupOffset());
+    _updatePopupOffset();
 
     if (index != -1 && _pageController.hasClients) {
       _pageController.animateToPage(
@@ -1173,10 +1208,29 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
                     );
                   }
                 },
+                onTap: (_) {
+                  if (_popupItem != null || _popupOffset != null) {
+                    setState(() {
+                      _popupItem = null;
+                      _popupOffset = null;
+                    });
+                  }
+                },
                 onCameraMove: (pos) {
                   _currentCenter = pos.target;
+                  if (_popupItem != null) {
+                    _updatePopupOffset();
+                  }
+                },
+                onCameraIdle: () {
+                  if (_popupItem != null) {
+                    _updatePopupOffset();
+                  }
                 },
               ),
+
+              if (_popupItem != null && _popupOffset != null)
+                _buildMarkerDetailPopup(_popupItem!, _popupOffset!),
 
               if (_isLoading)
                 const Center(
@@ -1668,6 +1722,163 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
     );
   }
 
+  Widget _buildMarkerDetailPopup(BuyerMapItem item, Offset markerPos) {
+    final size = MediaQuery.of(context).size;
+    final double cardWidth = 236.w.clamp(210.0, size.width - 24.0);
+    const double cardHeight = 96.0;
+    const double arrowHeight = 8.0;
+    final double markerClearance = item.isProperty ? 24.0 : 38.0;
+
+    final double left = (markerPos.dx - cardWidth / 2).clamp(
+      12.0,
+      (size.width - cardWidth - 12.0).clamp(12.0, double.infinity),
+    );
+    final double rawTop = markerPos.dy - markerClearance - cardHeight - arrowHeight;
+    final double maxTop = (size.height - cardHeight - arrowHeight - 150.h).clamp(112.0, size.height);
+    final double top = rawTop.clamp(112.0, maxTop);
+    final double arrowDx = (markerPos.dx - left - 7.0).clamp(14.0, cardWidth - 28.0);
+    final bool hasImage = item.imageUrl != null && item.imageUrl!.isNotEmpty;
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: cardWidth,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () {
+              Get.toNamed(AppRoutes.propertyDetails, arguments: {
+                'propertyId': item.id,
+                'property': item.rawProperty ??
+                    {
+                      '_id': item.id,
+                      'propertyId': item.id,
+                      'title': item.title,
+                      'price': item.statusOrPrice,
+                      'images': hasImage ? [{'url': item.imageUrl}] : [],
+                    },
+              });
+            },
+            child: Container(
+              height: cardHeight,
+              padding: EdgeInsets.all(8.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14.r),
+                border: Border.all(color: const Color(0xFF0A5C4A).withValues(alpha: 0.25), width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10.r),
+                    child: hasImage
+                        ? Image.network(
+                            item.imageUrl!,
+                            width: 72.w,
+                            height: 76.h,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              width: 72.w,
+                              height: 76.h,
+                              color: const Color(0xFFE8F3EF),
+                              child: Icon(Icons.home_work_rounded, color: const Color(0xFF0A5C4A), size: 24.sp),
+                            ),
+                          )
+                        : Container(
+                            width: 72.w,
+                            height: 76.h,
+                            color: const Color(0xFFE8F3EF),
+                            child: Icon(Icons.home_work_rounded, color: const Color(0xFF0A5C4A), size: 24.sp),
+                          ),
+                  ),
+                  SizedBox(width: 9.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => setState(() {
+                                _popupItem = null;
+                                _popupOffset = null;
+                              }),
+                              child: Padding(
+                                padding: EdgeInsets.only(left: 4.w),
+                                child: Icon(Icons.close_rounded, size: 15.sp, color: const Color(0xFF64748B)),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          item.category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 10.sp,
+                            color: const Color(0xFF64748B),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.statusOrPrice,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0A5C4A),
+                                ),
+                              ),
+                            ),
+                            Icon(Icons.arrow_forward_ios_rounded, size: 11.sp, color: const Color(0xFF0A5C4A)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: arrowDx),
+            child: CustomPaint(
+              size: const Size(14, arrowHeight),
+              painter: _MapPopupTrianglePainter(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFallbackIcon(BuyerMapItem item) {
     return Container(
       width: 86.w,
@@ -1685,4 +1896,24 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
       ),
     );
   }
+}
+
+class _MapPopupTrianglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..lineTo(size.width, 0)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

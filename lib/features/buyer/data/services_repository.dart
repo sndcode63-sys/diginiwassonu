@@ -14,12 +14,6 @@ class ServicesRepository {
   Future<List<CmsServiceModel>> getPublicServices() async {
     final adEndpoints = [
       '/v1/advertisements',
-      '/v1/cms/advertisements',
-      '/v1/ads/public',
-      '/v1/ads',
-      '/v1/cms/banners',
-      '/cms/banners',
-      '/banners',
     ];
 
     for (final endpoint in adEndpoints) {

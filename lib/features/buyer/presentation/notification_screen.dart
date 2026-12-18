@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../controllers/buyer_home_controller.dart';
 import '../../seller/controllers/seller_controller.dart';
-import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/animation_utils.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -13,6 +12,9 @@ import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/models/notification_property_model.dart';
+import '../../../core/widgets/notification_property_card.dart';
+import '../../../core/utils/notification_navigation.dart';
 import 'widgets/buyer_morphic_ui.dart';
 
 class NotificationScreen extends StatefulWidget {
@@ -70,6 +72,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
         ? Get.find<BuyerHomeController>()
         : Get.put(BuyerHomeController());
     controller.fetchNotifications(silent: controller.notificationsList.isNotEmpty);
+  }
+
+  Future<void> _handleTap(dynamic item) async {
+    if (item is! Map) return;
+    await NotificationNavigation.handleEventTap(
+      Map<String, dynamic>.from(item),
+      markRead: controller.markNotificationAsRead,
+    );
   }
 
   Future<void> _confirmClearAll(BuildContext context) async {
@@ -297,30 +307,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                 child: StaggeredItemEntrance(
                                   index: index,
                                   child: ScaleTap(
-                                    onTap: () {
-                                      if (item is Map) {
-                                        if (item['_id'] != null) {
-                                          controller.markNotificationAsRead(item['_id'].toString());
-                                        }
-                                        final propId = (item['propertyId'] ?? item['property']?['_id'] ?? item['data']?['propertyId'])?.toString();
-                                        if (propId != null && propId.isNotEmpty) {
-                                          Get.toNamed(AppRoutes.propertyDetails, arguments: {'propertyId': propId});
-                                        }
-                                      }
-                                    },
+                                    onTap: () => _handleTap(item),
                                     child: _NotificationCard(
                                       notification: item is Map ? Map<String, dynamic>.from(item) : {'title': item.toString()},
-                                      onTap: () {
-                                        if (item is Map) {
-                                          if (item['_id'] != null) {
-                                            controller.markNotificationAsRead(item['_id'].toString());
-                                          }
-                                          final propId = (item['propertyId'] ?? item['property']?['_id'] ?? item['data']?['propertyId'])?.toString();
-                                          if (propId != null && propId.isNotEmpty) {
-                                            Get.toNamed(AppRoutes.propertyDetails, arguments: {'propertyId': propId});
-                                          }
-                                        }
-                                      },
+                                      onTap: () => _handleTap(item),
                                     ),
                                   ),
                                 ),
@@ -377,12 +367,14 @@ class _NotificationCard extends StatelessWidget {
     final time = notification['createdAt']?.toString() ?? notification['date']?.toString() ?? '';
     final isRead = notification['isRead'] == true || notification['read'] == true;
     final type = (notification['type']?.toString() ?? '').toLowerCase();
-    final rawImage = (notification['image'] ??
-            notification['imageUrl'] ??
-            notification['propertyImage'] ??
-            notification['data']?['imageUrl'] ??
-            notification['data']?['propertyImage'])
-        ?.toString() ??
+    final property = NotificationPropertyDetails.fromNotification(notification);
+    final rawImage = (property != null && property.coverImageUrl.isNotEmpty
+            ? property.coverImageUrl
+            : null) ??
+        (notification['image'] ??
+                notification['imageUrl'] ??
+                notification['propertyImage'])
+            ?.toString() ??
         '';
     final imageUrl = ImageCase.sanitizeUrl(rawImage) ?? '';
     final category = notification['category']?.toString() ??
@@ -397,11 +389,6 @@ class _NotificationCard extends StatelessWidget {
             : type.contains('boost') || type.contains('promot')
             ? 'FEATURED'
             : 'PROPERTY');
-
-    final propId = (notification['propertyId'] ??
-        notification['property']?['_id'] ??
-        notification['data']?['propertyId'])
-        ?.toString();
 
     IconData iconData = Icons.notifications_rounded;
     Color iconColor = const Color(0xFF0A5C4A);
@@ -539,6 +526,14 @@ class _NotificationCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
+                  if (property != null) ...[
+                    SizedBox(height: 8.h),
+                    NotificationPropertyCard(
+                      property: property,
+                      onViewProperty: () =>
+                          NotificationNavigation.openProperty(notification),
+                    ),
+                  ],
                   SizedBox(height: 8.h),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -554,25 +549,6 @@ class _NotificationCard extends StatelessWidget {
                         )
                       else
                         const SizedBox.shrink(),
-                      if (propId != null && propId.isNotEmpty)
-                        Row(
-                          children: [
-                            Text(
-                              'View Property',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF0A5C4A),
-                              ),
-                            ),
-                            SizedBox(width: 2.w),
-                            Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 10.sp,
-                              color: const Color(0xFF0A5C4A),
-                            ),
-                          ],
-                        ),
                     ],
                   ),
                 ],

@@ -8,6 +8,9 @@ import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/models/notification_property_model.dart';
+import '../../../core/widgets/notification_property_card.dart';
+import '../../../core/utils/notification_navigation.dart';
 import '../controllers/partner_home_controller.dart';
 import '../models/partner_models.dart';
 
@@ -55,13 +58,17 @@ class _NotificationView {
             '',
       );
 
+  NotificationPropertyDetails? get property =>
+      NotificationPropertyDetails.fromNotification(raw);
+
   String get imageUrl {
-    final dataMap = raw['data'] is Map ? raw['data'] as Map : null;
-    final rawImg = asString(raw['image']) ??
-        asString(raw['imageUrl']) ??
-        asString(raw['propertyImage']) ??
-        (dataMap != null ? asString(dataMap['imageUrl']) ?? asString(dataMap['propertyImage']) ?? asString(dataMap['image']) : null) ??
-        '';
+    final propCover = property?.coverImageUrl ?? '';
+    final rawImg = propCover.isNotEmpty
+        ? propCover
+        : asString(raw['image']) ??
+            asString(raw['imageUrl']) ??
+            asString(raw['propertyImage']) ??
+            '';
     return ImageCase.sanitizeUrl(rawImg) ?? '';
   }
 
@@ -210,15 +217,11 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
     );
   }
 
-  void handleNotificationTap(_NotificationView item) {
-    if (!item.isRead) c.markNotificationAsRead(item.id);
-
-    if (item.targetTab != null) {
-      Get.back(); // close notifications screen
-      c.goToTab(item.targetTab!);
-    } else if (item.targetRoute != null) {
-      Get.toNamed(item.targetRoute!);
-    }
+  Future<void> handleNotificationTap(_NotificationView item) async {
+    await NotificationNavigation.handleEventTap(
+      Map<String, dynamic>.from(item.raw),
+      markRead: c.markNotificationAsRead,
+    );
   }
 
   /// Returns true if the notification arrived within the last 24 hours (shows "NEW" badge).
@@ -399,7 +402,11 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                                   c.deleteNotification(item.id);
                                   AppToast.success(context, 'Notification deleted');
                                 },
-                                child: _notificationCard(item),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => handleNotificationTap(item),
+                                  child: _notificationCard(item),
+                                ),
                               );
                             },
                           ),
@@ -512,6 +519,15 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                     ),
                   ),
                 ],
+                if (item.property != null) ...[
+                  SizedBox(height: 8.h),
+                  NotificationPropertyCard(
+                    property: item.property!,
+                    accentColor: const Color(0xFF0A5C4A),
+                    onViewProperty: () =>
+                        NotificationNavigation.openProperty(item.raw),
+                  ),
+                ],
                 SizedBox(height: 8.h),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -520,7 +536,11 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                       item.timeLabel,
                       style: TextStyle(fontSize: 10.5.sp, color: PartnerColors.textTertiary),
                     ),
-                    if (item.actionLabel != null || item.targetTab != null || item.targetRoute != null)
+                    if (item.actionLabel != null ||
+                        item.targetTab != null ||
+                        item.targetRoute != null ||
+                        item.property != null ||
+                        !item.isRead)
                       GestureDetector(
                         onTap: () => handleNotificationTap(item),
                         child: Row(
