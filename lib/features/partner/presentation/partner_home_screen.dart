@@ -1861,13 +1861,58 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   // ---------------------------------------------------------------
-  // 6. TODAY'S PRIORITY SCHEDULE (TIMELINE)
+  // 6. PRIORITY SCHEDULE (TODAY & YESTERDAY TIMELINE)
   // ---------------------------------------------------------------
   Widget _buildTodayPriorityScheduleSection() {
     return Obx(() {
-      final List scheduleItems = [];
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterday = today.subtract(const Duration(days: 1));
+
+      DateTime? parseScheduleDate(dynamic rawValue) {
+        if (rawValue == null) return null;
+        if (rawValue is DateTime) return rawValue;
+        final s = rawValue.toString().trim();
+        if (s.isEmpty) return null;
+        final lower = s.toLowerCase();
+        if (lower == 'today') return today;
+        if (lower == 'yesterday') return yesterday;
+        final iso = DateTime.tryParse(s);
+        if (iso != null) return iso;
+        final match =
+            RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$').firstMatch(s);
+        if (match != null) {
+          final d = int.tryParse(match.group(1)!);
+          final m = int.tryParse(match.group(2)!);
+          final y = int.tryParse(match.group(3)!);
+          if (d != null && m != null && y != null) {
+            return DateTime(y, m, d);
+          }
+        }
+        return null;
+      }
+
+      String? resolveDayLabel(DateTime? dt) {
+        if (dt == null) return null;
+        if (_isSameDay(dt, today)) return 'Today';
+        if (_isSameDay(dt, yesterday)) return 'Yesterday';
+        return null;
+      }
+
+      final List<Map<String, dynamic>> scheduleItems = [];
 
       for (final v in c.visits) {
+        final visitDt = parseScheduleDate(v.scheduledAt) ??
+            (v.scheduledAt.trim().isEmpty
+                ? (parseScheduleDate(v.raw['updatedAt']) ??
+                    parseScheduleDate(v.raw['updated_at']) ??
+                    parseScheduleDate(v.raw['createdAt']) ??
+                    parseScheduleDate(v.raw['created_at']))
+                : null);
+
+        final dayLabel = resolveDayLabel(visitDt);
+        if (dayLabel == null || visitDt == null) continue;
+
         final statusLower = v.status.toLowerCase();
         final isCompleted = statusLower.contains('complet');
         final isConfirmed = statusLower.contains('confirm') ||
@@ -1876,16 +1921,23 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         final dotColor = isCompleted
             ? const Color(0xFF129B6C)
             : (isConfirmed
-            ? const Color(0xFF3B7DD8)
-            : const Color(0xFFD9961F));
+                ? const Color(0xFF3B7DD8)
+                : const Color(0xFFD9961F));
 
-        final timeStr = v.scheduledAt.isNotEmpty
-            ? (v.scheduledAt.length > 10
-            ? v.scheduledAt.substring(11, 16)
-            : v.scheduledAt)
-            : 'Scheduled';
+        String timeStr = dayLabel;
+        if (v.scheduledAt.trim().length > 10) {
+          final localDt = visitDt.toLocal();
+          final hour = localDt.hour == 0
+              ? 12
+              : (localDt.hour > 12 ? localDt.hour - 12 : localDt.hour);
+          final amPm = localDt.hour >= 12 ? 'PM' : 'AM';
+          final min = localDt.minute.toString().padLeft(2, '0');
+          timeStr = '$hour:$min $amPm';
+        }
 
+        final isToday = dayLabel == 'Today';
         scheduleItems.add({
+          'sortDate': visitDt.toLocal(),
           'time1': timeStr,
           'time2': v.propertyCity.isNotEmpty ? v.propertyCity : 'Visit',
           'dotColor': dotColor,
@@ -1897,50 +1949,83 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               : 'Site Visit Appointment',
           'tags': [
             (
-            'Site Visit',
-            const Color(0xFFE9F0FB),
-            const Color(0xFF2457A6),
+              dayLabel,
+              isToday ? const Color(0xFFE6F5EE) : const Color(0xFFF1F5F9),
+              isToday ? const Color(0xFF12805C) : const Color(0xFF475569),
             ),
             (
-            v.status.isNotEmpty ? v.status.toUpperCase() : 'SCHEDULED',
-            const Color(0xFFE6F5EE),
-            const Color(0xFF12805C),
+              'Site Visit',
+              const Color(0xFFE9F0FB),
+              const Color(0xFF2457A6),
+            ),
+            (
+              v.status.isNotEmpty ? v.status.toUpperCase() : 'SCHEDULED',
+              const Color(0xFFE6F5EE),
+              const Color(0xFF12805C),
             ),
           ],
         });
       }
 
       for (final l in c.leads.where((l) =>
-      l.status.toLowerCase().contains('follow') ||
+          l.status.toLowerCase().contains('follow') ||
           l.status.toLowerCase().contains('contact'))) {
+        if (l.raw['source'] == 'Site Visit' &&
+            l.id.isNotEmpty &&
+            c.visits.any((v) => v.id == l.id)) {
+          continue;
+        }
+
+        final leadDt = parseScheduleDate(l.raw['followUpAt']) ??
+            parseScheduleDate(l.raw['followUpDate']) ??
+            parseScheduleDate(l.raw['nextFollowUpAt']) ??
+            parseScheduleDate(l.raw['nextFollowUpDate']) ??
+            parseScheduleDate(l.raw['scheduledAt']) ??
+            parseScheduleDate(l.raw['updatedAt']) ??
+            parseScheduleDate(l.raw['updated_at']) ??
+            l.createdAt;
+
+        final dayLabel = resolveDayLabel(leadDt);
+        if (dayLabel == null || leadDt == null) continue;
+
+        final isToday = dayLabel == 'Today';
         scheduleItems.add({
+          'sortDate': leadDt.toLocal(),
           'time1': 'Follow Up',
           'time2': l.city.isNotEmpty ? l.city : 'Lead',
           'dotColor': const Color(0xFFD9961F),
           'title': 'Follow Up - ${l.name}',
           'subtitle':
-          'Budget: ${l.budget.isNotEmpty ? l.budget : "Flexible"} • ${l.location}',
+              'Budget: ${l.budget.isNotEmpty ? l.budget : "Flexible"} • ${l.location}',
           'tags': [
             (
-            'Follow Up',
-            const Color(0xFFFFFBEB),
-            const Color(0xFFB7791F),
+              dayLabel,
+              isToday ? const Color(0xFFE6F5EE) : const Color(0xFFF1F5F9),
+              isToday ? const Color(0xFF12805C) : const Color(0xFF475569),
             ),
             (
-            l.propertyType.isNotEmpty ? l.propertyType : 'Active Lead',
-            const Color(0xFFEEF8F2),
-            const Color(0xFF16A34A),
+              'Follow Up',
+              const Color(0xFFFFFBEB),
+              const Color(0xFFB7791F),
+            ),
+            (
+              l.propertyType.isNotEmpty ? l.propertyType : 'Active Lead',
+              const Color(0xFFEEF8F2),
+              const Color(0xFF16A34A),
             ),
           ],
         });
       }
+
+      scheduleItems.sort((a, b) =>
+          (b['sortDate'] as DateTime).compareTo(a['sortDate'] as DateTime));
 
       if (scheduleItems.isEmpty) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _sectionHeader(
-              "Today's Priority Schedule",
+              'Priority Schedule',
               onViewAll: () => setState(() => _currentIndex = 3),
             ),
             SizedBox(height: 12.h),
@@ -1962,12 +2047,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                   ),
                   SizedBox(height: 8.h),
                   Text(
-                    'No scheduled tasks for today',
+                    'No scheduled tasks for today or yesterday',
                     style: _t(13, FontWeight.w700, _ink),
                   ),
                   SizedBox(height: 4.h),
                   Text(
-                    'You are all caught up! New site visits and follow-ups will appear here.',
+                    "You are all caught up! Today's and yesterday's site visits and follow-ups will appear here.",
                     textAlign: TextAlign.center,
                     style: _t(11, FontWeight.w400, _muted),
                   ),
@@ -1982,7 +2067,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionHeader(
-            "Today's Priority Schedule",
+            'Priority Schedule',
             onViewAll: () => setState(() => _currentIndex = 3),
           ),
           SizedBox(height: 12.h),
