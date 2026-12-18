@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -47,7 +49,7 @@ class SellerPropertyDetailsScreen extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32.h),
+        padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, AppLayout.pageBottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -175,7 +177,7 @@ class SellerPropertyDetailsScreen extends StatelessWidget {
                       radius: 20.r,
                       backgroundColor: hasPartner ? _darkGreen : Colors.grey.shade400,
                       backgroundImage: (hasPartner && property.partnerAvatarUrl != null && property.partnerAvatarUrl!.isNotEmpty)
-                          ? NetworkImage(property.partnerAvatarUrl!)
+                          ? CachedNetworkImageProvider(property.partnerAvatarUrl!)
                           : null,
                       child: (!hasPartner || property.partnerAvatarUrl == null || property.partnerAvatarUrl!.isEmpty)
                           ? (hasPartner

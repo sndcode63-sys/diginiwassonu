@@ -193,8 +193,10 @@ class ApiConstants {
 
   // -------------------- Razorpay Credit Purchase (Partner) --------------------
   // Flow: create order -> Razorpay Checkout -> verify payment (backend adds credits)
-  static const String razorpayKeyId = 'rzp_test_TbqasYW5XomtGN';
-  static const String razorpayKeySecret = '0al2zio2fUbaVo6CneJlU8hv';
+  // Test/live key comes from the backend order response (order.keyId).
+  // Keep this empty so a test key can never be used in a production build.
+  static const String razorpayKeyId = '';
+  // NOTE: Never store the Razorpay key secret in the app. Keep it on the server.
 
   // POST /api/v1/credits/purchase/order   Body: { "amountInRupees": 500 }
   static const String creditsPurchaseOrder = '/v1/credits/purchase/order';
@@ -737,6 +739,18 @@ class ApiConstants {
 
   static const String sellerInsights =
       '/v1/sellers/me/insights';
+
+  // ------------------------------------------------------------
+  // Buyer & Seller Offers + Property View Events
+  // ------------------------------------------------------------
+
+  static const String offers = '/v1/offers';
+
+  static String offerStatus(String offerId) =>
+      '/v1/offers/$offerId/status';
+
+  static String propertyViewEvents(String propertyId) =>
+      '/v1/properties/$propertyId/view-events';
 
 
   // ------------------------------------------------------------

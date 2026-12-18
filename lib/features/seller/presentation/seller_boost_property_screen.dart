@@ -323,7 +323,7 @@ class _SellerBoostPropertyScreenState extends State<SellerBoostPropertyScreen> {
                   ]);
                 },
                 child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
+                  physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
                   padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 24.h),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

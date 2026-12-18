@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../controllers/partner_home_controller.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_layout.dart';
 import 'partner_bottom_sheets.dart';
 import 'partner_transaction_history_screen.dart';
 import 'widgets/deal_success_fee_calculator.dart';
@@ -66,7 +67,7 @@ class _CreditWalletScreenState extends State<CreditWalletScreen> {
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 32.h),
+            padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, AppLayout.pageBottom),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

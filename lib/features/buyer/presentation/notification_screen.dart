@@ -6,12 +6,12 @@ import 'package:google_fonts/google_fonts.dart';
 import '../controllers/buyer_home_controller.dart';
 import '../../seller/controllers/seller_controller.dart';
 import '../../../core/utils/animation_utils.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
-import '../../../core/services/notification_service.dart';
 import '../../../core/models/notification_property_model.dart';
 import '../../../core/widgets/notification_property_card.dart';
 import '../../../core/utils/notification_navigation.dart';
@@ -27,6 +27,7 @@ class NotificationScreen extends StatefulWidget {
 class _NotificationScreenState extends State<NotificationScreen> {
   late final BuyerHomeController controller;
   String _selectedCategory = 'All';
+  final Set<String> _expandedIds = <String>{};
 
   static const List<String> _categories = [
     'All',
@@ -70,7 +71,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     super.initState();
     controller = Get.isRegistered<BuyerHomeController>()
         ? Get.find<BuyerHomeController>()
-        : Get.put(BuyerHomeController());
+        : Get.put(BuyerHomeController(), permanent: true);
     controller.fetchNotifications(silent: controller.notificationsList.isNotEmpty);
   }
 
@@ -135,28 +136,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
         appBar: BuyerAppBar(
           title: 'Notifications',
           actions: [
-            IconButton(
-              icon: Icon(Icons.volume_up_rounded, size: 20.sp, color: const Color(0xFF0A5C4A)),
-              tooltip: 'Test Notification Sound',
-              onPressed: () {
-                NotificationService.fireTestNotification(role: 'Buyer');
-                AppToast.info(context, 'Testing Push Notification with sound...');
-              },
-            ),
-            Obx(() {
-              if (controller.notificationsList.isEmpty) return const SizedBox.shrink();
-              return TextButton(
-                onPressed: () => _confirmClearAll(context),
-                child: Text(
-                  'Clear',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFDC2626),
-                  ),
-                ),
-              );
-            }),
             Obx(() {
               final unread = controller.unreadNotificationsCount.value;
               if (unread == 0) return const SizedBox.shrink();
@@ -172,7 +151,21 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   style: GoogleFonts.poppins(
                     fontSize: 12.sp,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF0A5C4A),
+                    color: Colors.white,
+                  ),
+                ),
+              );
+            }),
+            Obx(() {
+              if (controller.notificationsList.isEmpty) return const SizedBox.shrink();
+              return TextButton(
+                onPressed: () => _confirmClearAll(context),
+                child: Text(
+                  'Clear',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
                   ),
                 ),
               );
@@ -265,7 +258,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                           )
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                            padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
                             itemCount: list.length,
                             separatorBuilder: (_, __) => SizedBox(height: 10.h),
                             itemBuilder: (context, index) {
@@ -306,12 +299,27 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                 },
                                 child: StaggeredItemEntrance(
                                   index: index,
-                                  child: ScaleTap(
+                                  child: _NotificationCard(
+                                    notification: item is Map
+                                        ? Map<String, dynamic>.from(item)
+                                        : {'title': item.toString()},
+                                    isExpanded: _expandedIds.contains(itemId),
+                                    onToggleExpand: () {
+                                      setState(() {
+                                        if (_expandedIds.contains(itemId)) {
+                                          _expandedIds.remove(itemId);
+                                        } else {
+                                          _expandedIds.add(itemId);
+                                        }
+                                      });
+                                      if (item is Map &&
+                                          item['isRead'] != true &&
+                                          item['read'] != true &&
+                                          itemId.isNotEmpty) {
+                                        controller.markNotificationAsRead(itemId);
+                                      }
+                                    },
                                     onTap: () => _handleTap(item),
-                                    child: _NotificationCard(
-                                      notification: item is Map ? Map<String, dynamic>.from(item) : {'title': item.toString()},
-                                      onTap: () => _handleTap(item),
-                                    ),
                                   ),
                                 ),
                               );
@@ -330,10 +338,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
 class _NotificationCard extends StatelessWidget {
   final Map<String, dynamic> notification;
+  final bool isExpanded;
+  final VoidCallback onToggleExpand;
   final VoidCallback onTap;
 
   const _NotificationCard({
     required this.notification,
+    required this.isExpanded,
+    required this.onToggleExpand,
     required this.onTap,
   });
 
@@ -412,149 +424,181 @@ class _NotificationCard extends StatelessWidget {
       iconBg = const Color(0xFF10B981).withValues(alpha: 0.1);
     }
 
+    final canExpand = property != null || message.length > 75;
+
     return InkWell(
-      onTap: onTap,
+      onTap: canExpand ? onToggleExpand : onTap,
       borderRadius: BorderRadius.circular(14.r),
-      child: Container(
-        padding: EdgeInsets.all(14.w),
-        decoration: BuyerMorphicTheme.cardDecoration(
-          radius: 16,
-          borderColor: isRead
-              ? BuyerMorphicTheme.cardBorder
-              : const Color(0xFF0A5C4A).withValues(alpha: 0.55),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (imageUrl.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12.r),
-                child: ImageCase(
-                  url: imageUrl,
-                  width: 46.w,
-                  height: 46.w,
-                  fit: BoxFit.cover,
-                  fallbackIcon: iconData,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
+        child: Container(
+          padding: EdgeInsets.all(14.w),
+          decoration: BuyerMorphicTheme.cardDecoration(
+            radius: 16,
+            borderColor: isRead
+                ? BuyerMorphicTheme.cardBorder
+                : const Color(0xFF0A5C4A).withValues(alpha: 0.55),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (imageUrl.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12.r),
+                  child: ImageCase(
+                    url: imageUrl,
+                    width: 46.w,
+                    height: 46.w,
+                    fit: BoxFit.cover,
+                    fallbackIcon: iconData,
+                  ),
+                )
+              else
+                Container(
+                  padding: EdgeInsets.all(10.w),
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(iconData, color: iconColor, size: 20.sp),
                 ),
-              )
-            else
-              Container(
-                padding: EdgeInsets.all(10.w),
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(iconData, color: iconColor, size: 20.sp),
-              ),
-            SizedBox(width: 12.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 2.h),
-                        decoration: BoxDecoration(
-                          color: iconColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4.r),
-                        ),
-                        child: Text(
-                          category.toUpperCase(),
-                          style: GoogleFonts.poppins(
-                            fontSize: 9.sp,
-                            fontWeight: FontWeight.w700,
-                            color: iconColor,
-                            letterSpacing: 0.5,
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 2.h),
+                          decoration: BoxDecoration(
+                            color: iconColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4.r),
+                          ),
+                          child: Text(
+                            category.toUpperCase(),
+                            style: GoogleFonts.poppins(
+                              fontSize: 9.sp,
+                              fontWeight: FontWeight.w700,
+                              color: iconColor,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
-                      ),
-                      if (!isRead) ...[
-                        if (_isJustArrived(time))
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                            margin: EdgeInsets.only(left: 6.w),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0A5C4A),
-                              borderRadius: BorderRadius.circular(20.r),
-                            ),
-                            child: Text(
-                              'NEW',
-                              style: GoogleFonts.poppins(
-                                fontSize: 8.5.sp,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: 0.5,
+                        if (!isRead) ...[
+                          if (_isJustArrived(time))
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                              margin: EdgeInsets.only(left: 6.w),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0A5C4A),
+                                borderRadius: BorderRadius.circular(20.r),
                               ),
+                              child: Text(
+                                'NEW',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 8.5.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            )
+                          else
+                            Container(
+                              width: 8.w,
+                              height: 8.w,
+                              margin: EdgeInsets.only(left: 6.w),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF0A5C4A),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                    SizedBox(height: 6.h),
+                    Text(
+                      title,
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.sp,
+                        fontWeight: isRead ? FontWeight.w600 : FontWeight.w700,
+                        color: const Color(0xFF0F172A),
+                      ),
+                      maxLines: isExpanded ? null : 2,
+                      overflow: isExpanded ? null : TextOverflow.ellipsis,
+                    ),
+                    if (message.isNotEmpty) ...[
+                      SizedBox(height: 4.h),
+                      Text(
+                        message,
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5.sp,
+                          color: const Color(0xFF475569),
+                          height: 1.35,
+                        ),
+                        maxLines: isExpanded ? null : 2,
+                        overflow: isExpanded ? null : TextOverflow.ellipsis,
+                      ),
+                    ],
+                    if (isExpanded && property != null) ...[
+                      SizedBox(height: 8.h),
+                      NotificationPropertyCard(
+                        property: property,
+                        onViewProperty: () =>
+                            NotificationNavigation.openProperty(notification),
+                      ),
+                    ],
+                    SizedBox(height: 8.h),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (time.isNotEmpty)
+                          Text(
+                            _formatDate(time),
+                            style: GoogleFonts.poppins(
+                              fontSize: 10.sp,
+                              color: const Color(0xFF94A3B8),
+                              fontWeight: FontWeight.w400,
                             ),
                           )
                         else
-                          Container(
-                            width: 8.w,
-                            height: 8.w,
-                            margin: EdgeInsets.only(left: 6.w),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF0A5C4A),
-                              shape: BoxShape.circle,
+                          const SizedBox.shrink(),
+                        if (canExpand)
+                          GestureDetector(
+                            onTap: onToggleExpand,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  isExpanded ? 'Show less' : 'View details',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10.5.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF0A5C4A),
+                                  ),
+                                ),
+                                SizedBox(width: 2.w),
+                                Icon(
+                                  isExpanded
+                                      ? Icons.keyboard_arrow_up_rounded
+                                      : Icons.keyboard_arrow_down_rounded,
+                                  size: 16.sp,
+                                  color: const Color(0xFF0A5C4A),
+                                ),
+                              ],
                             ),
                           ),
                       ],
-                    ],
-                  ),
-                  SizedBox(height: 6.h),
-                  Text(
-                    title,
-                    style: GoogleFonts.poppins(
-                      fontSize: 13.sp,
-                      fontWeight: isRead ? FontWeight.w600 : FontWeight.w700,
-                      color: const Color(0xFF0F172A),
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (message.isNotEmpty) ...[
-                    SizedBox(height: 4.h),
-                    Text(
-                      message,
-                      style: GoogleFonts.poppins(
-                        fontSize: 11.5.sp,
-                        color: const Color(0xFF475569),
-                        height: 1.35,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                  if (property != null) ...[
-                    SizedBox(height: 8.h),
-                    NotificationPropertyCard(
-                      property: property,
-                      onViewProperty: () =>
-                          NotificationNavigation.openProperty(notification),
-                    ),
-                  ],
-                  SizedBox(height: 8.h),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (time.isNotEmpty)
-                        Text(
-                          _formatDate(time),
-                          style: GoogleFonts.poppins(
-                            fontSize: 10.sp,
-                            color: const Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w400,
-                          ),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

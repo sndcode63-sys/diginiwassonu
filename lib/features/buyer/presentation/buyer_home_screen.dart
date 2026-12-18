@@ -20,6 +20,7 @@ import '../models/testimonial_model.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/utils/shimmer.dart';
@@ -349,12 +350,11 @@ class _HeaderBackgroundSliderState extends State<HeaderBackgroundSlider> {
                 controller: _pageCtrl,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: urls.length,
-                itemBuilder: (_, i) => Image.network(
-                  urls[i],
+                itemBuilder: (_, i) => ImageCase(
+                  url: urls[i],
                   width: double.infinity,
                   height: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -396,6 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
       : Get.put(BuyerHomeController(), permanent: true);
 
   final ScrollController _scroll = ScrollController();
+  final Set<int> _visitedTabs = {0};
   final ValueNotifier<bool> _showCompact = ValueNotifier<bool>(false);
   BitmapDescriptor? _pinIcon;
 
@@ -482,8 +483,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
+    final activeIndex = controller.bottomNavIndex.value.clamp(0, 4);
+    _visitedTabs.add(activeIndex);
     return IndexedStack(
-      index: controller.bottomNavIndex.value.clamp(0, 4),
+      index: activeIndex,
       children: [
         Stack(
           children: [
@@ -506,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Positioned(
               right: 16.w,
-              bottom: 102.h,
+              bottom: AppLayout.tabShellBottom(context) + 10.h,
               child: Obx(() {
                 final count = controller.comparePropertyIds.length;
                 if (count < 2) return const SizedBox.shrink();
@@ -541,10 +544,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        const ExproleName(),
-        const NiwasAiScreen(),
-        SavedPropertiesScreen(),
-        const ProfileScreen(),
+        _visitedTabs.contains(1) ? const ExproleName() : const SizedBox.shrink(),
+        _visitedTabs.contains(2) ? const NiwasAiScreen() : const SizedBox.shrink(),
+        _visitedTabs.contains(3) ? SavedPropertiesScreen() : const SizedBox.shrink(),
+        _visitedTabs.contains(4) ? const ProfileScreen() : const SizedBox.shrink(),
       ],
     );
   }
@@ -799,7 +802,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: _buildQuickActions(context)),
       Builder(
         builder: (ctx) =>
-            SizedBox(height: MediaQuery.of(ctx).padding.bottom + 84.h),
+            SizedBox(height: AppLayout.tabShellBottom(ctx)),
       ),
     ];
   }
@@ -891,16 +894,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHeroHeader(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
-    return Obx(() {
-      final bannerUrls = (controller.homeFeed.value?.banners ?? const [])
-          .map((b) => b.image?.trim() ?? '')
-          .where((u) => u.isNotEmpty)
-          .toList();
-      return SizedBox(
-        height: 188.h + topPad,
-        child: HeaderBackgroundSlider(
-          imageUrls: bannerUrls,
-          child: Padding(
+    return SizedBox(
+      height: 188.h + topPad,
+      child: HeaderBackgroundSlider(
+        child: Padding(
             padding: EdgeInsets.fromLTRB(20.w, topPad + 10.h, 20.w, 34.h),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -991,7 +988,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
-    });
   }
 
   Widget _buildSearchBar() {
@@ -1325,9 +1321,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 12,
                                 selected ? FontWeight.w800 : FontWeight.w600,
                                 selected ? color : _ink)),
-                        if (selected && count != null)
-                          Text('$count found',
-                              style: _t(9, FontWeight.w600, _green)),
                       ],
                     ),
                   ),
@@ -3637,7 +3630,8 @@ class _PropertyCardState extends State<_PropertyCard> {
                       Expanded(
                         child: Text(widget.title,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            overflow: TextOverflow.fade,
                             style: _t(15, FontWeight.w700, _ink)),
                       ),
                       SizedBox(width: 8.w),
@@ -3654,7 +3648,8 @@ class _PropertyCardState extends State<_PropertyCard> {
                       Expanded(
                         child: Text(widget.subtitle,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            overflow: TextOverflow.fade,
                             style: _t(12, FontWeight.w500, _muted)),
                       ),
                     ],
@@ -3671,7 +3666,8 @@ class _PropertyCardState extends State<_PropertyCard> {
                       child: Text(
                         widget.typeText!,
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
                         style: _t(11, FontWeight.w600, _green),
                       ),
                     ),

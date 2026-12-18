@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -261,8 +262,9 @@ class BuyerHomeController extends GetxController {
     final hasCoords = !isManualCityMode.value && userCoordinates.value != null;
     if (!hasCoords && uCity.isEmpty && uState.isEmpty) return true;
 
+    double? km;
     if (!isManualCityMode.value) {
-      final km = distanceKmForDynamic(item);
+      km = distanceKmForDynamic(item);
       if (km != null && km <= maxRadiusKm) return true;
     }
 
@@ -306,6 +308,13 @@ class BuyerHomeController extends GetxController {
         (propState.contains(uState) || uState.contains(propState))) {
       return true;
     }
+    // Keep items that have no location metadata at all (many popular areas,
+    // agents and projects do not carry lat/lng or city). Dropping them made
+    // whole home sections look empty once GPS location was resolved.
+    final itemHasCoords = km != null;
+    final hasRegionText =
+        propCity.isNotEmpty || propState.isNotEmpty || propAddress.isNotEmpty;
+    if (!itemHasCoords && !hasRegionText) return true;
     return false;
   }
 
@@ -381,6 +390,7 @@ class BuyerHomeController extends GetxController {
   /// locations from the backend (e.g. old Maharashtra address) must NOT override it.
   bool _gpsLocationResolved = false;
   bool _fetchingLocation = false;
+  String? _lastFeedCity;
 
   // ---------------------------------------------------------------------
   // LIFECYCLE
@@ -418,10 +428,20 @@ class BuyerHomeController extends GetxController {
         NotificationService.instance.registerDeviceAfterLogin();
       }
 
-      // Capture live GPS location on Home arrival first, then load Home feed for that city
-      await fetchUserLocation();
-      loadHomeFeed();
+      // Load home feed and secondary sections immediately. GPS runs in
+      // parallel so a slow location fix never delays fresh data.
       loadAllApiSections();
+      final locationFuture = fetchUserLocation();
+      await loadHomeFeed();
+      await locationFuture;
+      // If GPS resolved a city after the feed request started, refresh once
+      // so results match the real city.
+      final gpsCity = activeUserCity;
+      if (_gpsLocationResolved &&
+          gpsCity.isNotEmpty &&
+          gpsCity != (_lastFeedCity ?? '')) {
+        loadHomeFeed();
+      }
     });
   }
 
@@ -849,6 +869,7 @@ class BuyerHomeController extends GetxController {
           } catch (_) {}
         }
       }
+      _lastFeedCity = city;
       final feed = await _homeRepository.getHomeFeed(
         latitude: lat,
         longitude: lng,
@@ -1208,8 +1229,10 @@ class BuyerHomeController extends GetxController {
       exploreNearby.value = res;
       exploreLoading.value = false;
 
-      // Print debug logs
-      await debugCheckExploreNearby();
+      // Print debug logs in debug builds only
+      if (kDebugMode) {
+        await debugCheckExploreNearby();
+      }
     } catch (_) {
       exploreLoading.value = false;
     }
@@ -1236,7 +1259,88 @@ class BuyerHomeController extends GetxController {
 
       final data = response.data;
       if (data is Map && data['success'] == true) {
-        final List<dynamic> list = List<dynamic>.from(data['data'] ?? []);
+        final List<dynamic> rawList = List<dynamic>.from(data['data'] ?? []);
+        final Map<String, Map<String, dynamic>> knownById = {};
+        for (final kp in getAllKnownProperties()) {
+          for (final k in ['_id', 'id', 'propertyId', 'propertyCode']) {
+            final v = kp[k]?.toString().trim() ?? '';
+            if (v.isNotEmpty) knownById[v] = kp;
+          }
+        }
+
+        final List<dynamic> list = rawList.map((item) {
+          if (item is! Map) return item;
+          final map = Map<String, dynamic>.from(item);
+          final propObj = map['property'] is Map
+              ? Map<String, dynamic>.from(map['property'] as Map)
+              : null;
+          final snapObj = map['propertySnapshot'] is Map
+              ? Map<String, dynamic>.from(map['propertySnapshot'] as Map)
+              : null;
+          final propIdObj = map['propertyId'] is Map
+              ? Map<String, dynamic>.from(map['propertyId'] as Map)
+              : null;
+
+          Map<String, dynamic>? matchedKnown;
+          for (final candidate in [
+            propObj?['_id'],
+            propObj?['id'],
+            propObj?['propertyId'],
+            propObj?['propertyCode'],
+            snapObj?['propertyId'],
+            snapObj?['_id'],
+            snapObj?['id'],
+            snapObj?['propertyCode'],
+            propIdObj?['_id'],
+            propIdObj?['id'],
+            propIdObj?['propertyId'],
+            map['propertyId'],
+            map['propertyCode'],
+            map['_id'],
+            map['id'],
+          ]) {
+            final key = candidate?.toString().trim() ?? '';
+            if (key.isNotEmpty && knownById.containsKey(key)) {
+              matchedKnown = knownById[key];
+              break;
+            }
+          }
+
+          if (matchedKnown != null) {
+            final mergedKnown = Map<String, dynamic>.from(matchedKnown);
+            if (propObj != null) {
+              propObj.forEach((k, v) {
+                if (v != null && !(v is String && v.trim().isEmpty)) {
+                  mergedKnown[k] = v;
+                }
+              });
+            }
+            if (snapObj != null) {
+              snapObj.forEach((k, v) {
+                if (v != null && !(v is String && v.trim().isEmpty)) {
+                  mergedKnown[k] = v;
+                }
+              });
+            }
+            // Ensure location fields from known property are preserved if snapshot had empty location
+            for (final locKey in ['location', 'city', 'locality', 'address', 'state']) {
+              final curVal = mergedKnown[locKey];
+              final knownVal = matchedKnown[locKey];
+              final isEmptyCur = curVal == null ||
+                  (curVal is String && curVal.trim().isEmpty) ||
+                  (curVal is Map &&
+                      (curVal['city']?.toString().trim().isEmpty ?? true) &&
+                      (curVal['locality']?.toString().trim().isEmpty ?? true) &&
+                      (curVal['address']?.toString().trim().isEmpty ?? true));
+              if (isEmptyCur && knownVal != null) {
+                mergedKnown[locKey] = knownVal;
+              }
+            }
+            map['property'] = mergedKnown;
+          }
+          return map;
+        }).toList();
+
         savedPropertiesList.assignAll(list);
 
         final backendIds = <String>{};
@@ -1460,10 +1564,12 @@ class BuyerHomeController extends GetxController {
           ApiConstants.removeSavedProperty(buyerId, apiPropId),
         );
         unawaited(fetchSavedProperties(buyerId));
+        AppToast.showSuccess('Removed from saved properties.');
       } catch (e) {
         final errStr = e.toString().toLowerCase();
         if (errStr.contains('404')) {
           unawaited(fetchSavedProperties(buyerId));
+          AppToast.showSuccess('Removed from saved properties.');
           return;
         }
         savedPropertyIds.add(propertyId);
@@ -1479,11 +1585,13 @@ class BuyerHomeController extends GetxController {
         );
         if (res.statusCode == 200 || res.statusCode == 201) {
           unawaited(fetchSavedProperties(buyerId));
+          AppToast.showSuccess('Property saved successfully.');
         }
       } catch (e) {
         final errStr = e.toString().toLowerCase();
         if (errStr.contains('409') || errStr.contains('already')) {
           unawaited(fetchSavedProperties(buyerId));
+          AppToast.showSuccess('Property saved successfully.');
           return;
         }
         savedPropertyIds.remove(propertyId);

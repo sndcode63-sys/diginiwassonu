@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
@@ -29,7 +30,7 @@ class MyInquiriesScreen extends StatefulWidget {
 class _MyInquiriesScreenState extends State<MyInquiriesScreen> {
   final BuyerHomeController _homeController = Get.isRegistered<BuyerHomeController>()
       ? Get.find<BuyerHomeController>()
-      : Get.put(BuyerHomeController());
+      : Get.put(BuyerHomeController(), permanent: true);
 
   bool _isLoading = true;
   List<Map<String, dynamic>> _inquiredProperties = [];
@@ -227,7 +228,7 @@ class _MyInquiriesScreenState extends State<MyInquiriesScreen> {
           )
               : ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 32.h),
+            padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, AppLayout.pageBottom),
             itemCount: _inquiredProperties.length,
             separatorBuilder: (_, __) => SizedBox(height: 12.h),
             itemBuilder: (context, index) {

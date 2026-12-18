@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/utils/app_layout.dart';
 import '../controllers/partner_home_controller.dart';
 import 'partner_bottom_sheets.dart';
 import 'widgets/deal_success_fee_calculator.dart';
@@ -219,7 +220,7 @@ class _CreditGuidelinesScreenState extends State<CreditGuidelinesScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 32.h),
+          padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, AppLayout.pageBottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

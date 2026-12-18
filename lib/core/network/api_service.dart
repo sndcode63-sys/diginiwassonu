@@ -21,7 +21,7 @@ class ApiService {
       ),
     );
 
-    if (_dio.httpClientAdapter is IOHttpClientAdapter) {
+    if (kDebugMode && _dio.httpClientAdapter is IOHttpClientAdapter) {
       (_dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
         final client = HttpClient();
         client.badCertificateCallback = (X509Certificate cert, String host, int port) => true;
@@ -94,17 +94,24 @@ class ApiService {
   static void Function()? onUnauthorized;
 
 
+  /// Retries a request once on a transient network error.
+  ///
+  /// Only safe (idempotent) requests such as GET are retried. POST/PATCH/PUT
+  /// are never retried, because the server may already have processed the
+  /// request even when the response timed out. Retrying them could create
+  /// duplicate records (saved property, lead, boost request, payment order).
   Future<Response> _withColdStartRetry(
     Future<Response> Function() call, {
     bool isFormData = false,
+    bool idempotent = false,
   }) async {
     try {
       return await call();
     } on DioException catch (e) {
       final isStreamFinalized = isFormData || e.requestOptions.data is FormData;
-      final isRetryable = !isStreamFinalized &&
+      final isRetryable = idempotent &&
+          !isStreamFinalized &&
           (e.type == DioExceptionType.connectionTimeout ||
-              e.type == DioExceptionType.receiveTimeout ||
               e.type == DioExceptionType.connectionError ||
               e.error is SocketException ||
               e.error is HttpException);
@@ -127,6 +134,7 @@ class ApiService {
   }) {
     return _withColdStartRetry(
       () => _dio.get(path, queryParameters: queryParameters, options: options),
+      idempotent: true,
     );
   }
 

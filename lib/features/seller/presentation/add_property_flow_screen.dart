@@ -596,9 +596,16 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = Get.isRegistered<SellerController>()
-        ? Get.find<SellerController>()
-        : Get.put(SellerController());
+    // Reuse the seller home controller (tag: sellerHome) when present so
+    // opening Add Property does not create a second SellerController that
+    // would reload the whole dashboard.
+    if (Get.isRegistered<SellerController>(tag: 'sellerHome')) {
+      _controller = Get.find<SellerController>(tag: 'sellerHome');
+    } else if (Get.isRegistered<SellerController>()) {
+      _controller = Get.find<SellerController>();
+    } else {
+      _controller = Get.put(SellerController());
+    }
 
     // Initialize first default area row
     _areaRows.add(AreaDetailRow(unit: 'Sq. Ft.', type: 'Built-up Area', isPrimary: true));
@@ -909,8 +916,14 @@ class _AddPropertyFlowScreenState extends State<AddPropertyFlowScreen> {
       if (Get.isRegistered<PartnerHomeController>()) {
         Get.find<PartnerHomeController>().localDraft.value = draft;
       }
-      if (showToast && mounted) AppToast.showSuccess('Property draft saved successfully.');
-      if (navigateBackOnSave && mounted) {
+      if (showToast && mounted) {
+        AppToast.showSuccess('Property draft saved successfully.');
+        if (navigateBackOnSave) {
+          // Let the user see the toast before the screen closes.
+          await Future.delayed(const Duration(milliseconds: 700));
+          if (mounted) Get.back();
+        }
+      } else if (navigateBackOnSave && mounted) {
         Get.back();
       }
     } catch (_) {}

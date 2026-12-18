@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/utils/app_layout.dart';
+import '../../../core/widgets/app_image.dart';
 import '../controllers/partner_home_controller.dart';
 import 'widgets/digital_card_views.dart';
 
@@ -283,7 +285,7 @@ class _ShareDigitalCardScreenState extends State<ShareDigitalCardScreen> {
           SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 40.h),
+              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1279,7 +1281,13 @@ class _ShareDigitalCardScreenState extends State<ShareDigitalCardScreen> {
                                   borderRadius: BorderRadius.circular(9.r),
                                   child: _cardData.featuredPropertyImage.isNotEmpty
                                       ? (_cardData.featuredPropertyImage.startsWith('http')
-                                          ? Image.network(_cardData.featuredPropertyImage, fit: BoxFit.cover)
+                                          ? ImageCase(
+                                              url: _cardData.featuredPropertyImage,
+                                              width: 44.w,
+                                              height: 44.w,
+                                              fit: BoxFit.cover,
+                                              fallbackIcon: Icons.apartment_rounded,
+                                            )
                                           : Image.file(File(_cardData.featuredPropertyImage), fit: BoxFit.cover))
                                       : Image.asset('assets/images/partner/card_building_vertical.png', fit: BoxFit.cover),
                                 ),

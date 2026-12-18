@@ -47,7 +47,7 @@ class AuthRepository {
       final response = await _apiService.post(
         ApiConstants.checkPhoneAccount,
         data: body,
-        options: Options(extra: {'skipAuth': true}),
+        options: Options(extra: {'skipAuth': true, 'silentStatuses': [404]}),
       );
       final data = _asMap(response.data);
       AuthDebug.log('API', '<- check-account: $data');
@@ -89,7 +89,7 @@ class AuthRepository {
       final response = await _apiService.post(
         ApiConstants.checkPhoneAccount,
         data: body,
-        options: Options(extra: {'skipAuth': true}),
+        options: Options(extra: {'skipAuth': true, 'silentStatuses': [404]}),
       );
       final data = _asMap(response.data);
       return data['accountExists'] == true;

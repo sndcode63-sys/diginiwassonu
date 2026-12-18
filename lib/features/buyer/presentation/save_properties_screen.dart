@@ -11,6 +11,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/animation_utils.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -177,9 +178,17 @@ class SavedPropertiesScreen extends StatelessWidget {
     if (model.locality.isNotEmpty && model.locality != 'Unknown') {
       return model.locality;
     }
+    if (model.city.isNotEmpty && model.city != 'Unknown') {
+      return model.city;
+    }
+    if (model.address.isNotEmpty && model.address != 'Unknown') {
+      return model.address;
+    }
     final propertyData = _propertyDataOf(item);
     final locality = (propertyData is Map)
-        ? propertyData['locality']?.toString().trim()
+        ? (propertyData['locality'] ?? propertyData['city'] ?? propertyData['address'])
+            ?.toString()
+            .trim()
         : null;
     return (locality == null || locality.isEmpty) ? 'Unknown' : locality;
   }
@@ -442,12 +451,21 @@ class SavedPropertiesScreen extends StatelessWidget {
             }
 
             final displayList = _applyFiltersAndSort(savedList);
+            // This screen is a tab inside the buyer home shell when the Saved
+            // tab is active. It can also be pushed as a standalone page from
+            // Niwas AI, where no bottom nav is present.
+            final inTabShell = controller.bottomNavIndex.value == 3;
 
             return Stack(
               children: [
                 SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 100.h),
+                  padding: EdgeInsets.fromLTRB(
+                    16.w,
+                    12.h,
+                    16.w,
+                    inTabShell ? AppLayout.tabNavClearance : AppLayout.pageBottom,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -957,7 +975,10 @@ class SavedPropertiesScreen extends StatelessWidget {
     final propertyData = model.toJson();
     final propertyId = _getPropertyId(item);
     final title = model.title;
-    final location = model.formattedLocation;
+    final rawLocation = model.formattedLocation.trim();
+    final location = rawLocation.isNotEmpty
+        ? rawLocation
+        : (model.pincode.isNotEmpty ? 'Pin: ${model.pincode}' : 'Location not specified');
     final price = model.formattedPrice;
     final imageUrl = model.primaryImageUrl;
     final txType = model.transactionType.isNotEmpty

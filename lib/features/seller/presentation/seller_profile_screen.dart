@@ -12,6 +12,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/services/account_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_dotted_border.dart';
@@ -52,41 +53,40 @@ class SellerProfileScreen extends StatelessWidget {
             controller.sellerProfile.value == null &&
             controller.properties.isEmpty;
 
-        return RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () => controller.loadSellerHome(silent: true),
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 110.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Curved Emerald Header with Overlapping Profile Card
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    SellerWaveHeader(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 86.h),
-                        child: _buildHeader(context),
+        return Column(
+          children: [
+            SellerWaveHeader(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 24.h),
+                child: _buildHeader(context),
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () => controller.loadSellerHome(silent: true),
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 0),
+                        child: isFirstLoad
+                            ? ShimmerWidget.box(
+                                width: double.infinity,
+                                height: 205.h,
+                                borderRadius: 22.r,
+                              )
+                            : StaggeredSlideEntrance(
+                                index: 0,
+                                child: _buildProfileCard(context, controller),
+                              ),
                       ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(16.w, 88.h, 16.w, 0),
-                      child: isFirstLoad
-                          ? ShimmerWidget.box(
-                        width: double.infinity,
-                        height: 205.h,
-                        borderRadius: 22.r,
-                      )
-                          : StaggeredSlideEntrance(
-                        index: 0,
-                        child: _buildProfileCard(context, controller),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 16.h),
+                      SizedBox(height: 16.h),
 
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16.w),
@@ -106,15 +106,8 @@ class SellerProfileScreen extends StatelessWidget {
                       ),
                       SizedBox(height: 16.h),
 
-                      // 4 Multi-Color Animated Border Stat Tiles
                       StaggeredSlideEntrance(
                         index: 2,
-                        child: _buildStatsGrid(controller),
-                      ),
-                      SizedBox(height: 18.h),
-
-                      StaggeredSlideEntrance(
-                        index: 3,
                         child: _buildGroupedMenuCard([
                           _SellerMenuItem(
                             icon: Icons.apartment_rounded,
@@ -237,6 +230,9 @@ class SellerProfileScreen extends StatelessWidget {
               ],
             ),
           ),
+              ),
+            ),
+          ],
         );
       }),
     );
@@ -567,15 +563,30 @@ class SellerProfileScreen extends StatelessWidget {
     final Map<String, List<dynamic>> byPartner = {};
     for (final prop in controller.properties) {
       final pid = prop.partnerId?.trim() ?? '';
-      if (pid.isEmpty) continue;
-      byPartner.putIfAbsent(pid, () => []).add(prop);
+      final pName = prop.partnerName?.trim() ?? '';
+      final pPhone = prop.partnerPhone?.trim() ?? '';
+      final key = pid.isNotEmpty
+          ? pid
+          : (pName.isNotEmpty && pName != 'DigiNiwas Partner'
+              ? pName
+              : pPhone);
+      if (key.isEmpty) continue;
+      byPartner.putIfAbsent(key, () => []).add(prop);
     }
 
-    if (byPartner.isEmpty &&
-        controller.progressProperty.value?.partnerId != null &&
-        controller.progressProperty.value!.partnerId!.isNotEmpty) {
+    if (byPartner.isEmpty && controller.progressProperty.value != null) {
       final p = controller.progressProperty.value!;
-      byPartner[p.partnerId!] = [p];
+      final pid = p.partnerId?.trim() ?? '';
+      final pName = p.partnerName?.trim() ?? '';
+      final pPhone = p.partnerPhone?.trim() ?? '';
+      final key = pid.isNotEmpty
+          ? pid
+          : (pName.isNotEmpty && pName != 'DigiNiwas Partner'
+              ? pName
+              : pPhone);
+      if (key.isNotEmpty) {
+        byPartner[key] = [p];
+      }
     }
 
     final partnerEntries = byPartner.entries.toList();
@@ -626,7 +637,9 @@ class SellerProfileScreen extends StatelessWidget {
           SizedBox(height: 4.h),
           Text(
             partnerEntries.isEmpty
-                ? 'You will be matched with a DigiNiwas Partner once your property is submitted.'
+                ? (controller.properties.isNotEmpty
+                    ? '${controller.properties.length} ${controller.properties.length == 1 ? 'property' : 'properties'} submitted — partner matching in progress.'
+                    : 'You will be matched with a DigiNiwas Partner once your property is submitted.')
                 : 'Your properties are managed by the following DigiNiwas Partners.',
             style: GoogleFonts.poppins(
               fontSize: 11.sp,
@@ -732,6 +745,17 @@ class SellerProfileScreen extends StatelessWidget {
                                   ],
                                 ),
                               ],
+                              SizedBox(height: 4.h),
+                              Text(
+                                props.map((p) => p.title).where((t) => t.toString().trim().isNotEmpty).join(' • '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.sp,
+                                  color: _darkGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ],
                           ),
                         ),

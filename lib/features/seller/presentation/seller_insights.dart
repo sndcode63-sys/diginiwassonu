@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,13 +8,12 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../controllers/seller_controller.dart';
-import '../models/seller_home_feed_model.dart';
 import 'my_partner.dart';
-import 'seller_view_listing.dart';
 
 class SellerInsightsScreen extends StatefulWidget {
   const SellerInsightsScreen({super.key, this.onNavigateTab});
@@ -24,11 +24,14 @@ class SellerInsightsScreen extends StatefulWidget {
   State<SellerInsightsScreen> createState() => _SellerInsightsScreenState();
 }
 
-class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
+class _SellerInsightsScreenState extends State<SellerInsightsScreen>
+    with SingleTickerProviderStateMixin {
   static const _tag = 'sellerInsightsScreen';
 
   late final SellerController _controller;
+  bool _ownsController = false;
   final RxString _period = '30d'.obs;
+  late final AnimationController _waveCtrl;
 
   static const Map<String, String> _periodOptions = {
     '7d': 'Last 7 days',
@@ -45,12 +48,24 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = Get.isRegistered<SellerController>(tag: _tag)
-        ? Get.find<SellerController>(tag: _tag)
-        : Get.put(SellerController(), tag: _tag);
+    _waveCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    )..repeat();
+
+    if (Get.isRegistered<SellerController>(tag: 'sellerHome')) {
+      _controller = Get.find<SellerController>(tag: 'sellerHome');
+    } else if (Get.isRegistered<SellerController>(tag: _tag)) {
+      _controller = Get.find<SellerController>(tag: _tag);
+    } else {
+      _controller = Get.put(SellerController(), tag: _tag);
+      _ownsController = true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        _controller.loadSellerHome();
+        if (_controller.properties.isEmpty) {
+          _controller.loadSellerHome();
+        }
         _controller.loadSellerInsights(period: _period.value);
       }
     });
@@ -58,7 +73,10 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
 
   @override
   void dispose() {
-    Get.delete<SellerController>(tag: _tag);
+    _waveCtrl.dispose();
+    if (_ownsController) {
+      Get.delete<SellerController>(tag: _tag);
+    }
     super.dispose();
   }
 
@@ -86,17 +104,6 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
     }
   }
 
-  Widget _tappable({required VoidCallback onTap, required Widget child}) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: child,
-    );
-  }
-
-  DateTime? _dateOf(Map item) =>
-      DateTime.tryParse((item['createdAt'] ?? item['requestedVisitAt'] ?? '').toString());
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -108,74 +115,50 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
         final isHomeFirstLoad =
             _controller.isHomeLoading.value && _controller.properties.isEmpty;
         final isFirstLoad = isHomeFirstLoad || (insightsLoading && !hasInsights);
-        final rangeDays = switch (_period.value) {
-          '7d' => 7,
-          '30d' => 30,
-          '90d' => 90,
-          _ => null,
-        };
-        final now = DateTime.now();
-        final rangeStart = rangeDays == null
-            ? DateTime.fromMillisecondsSinceEpoch(0)
-            : now.subtract(Duration(days: rangeDays));
 
-        final leadsInRange = _controller.sellerLeads.where((l) {
-          final d = _dateOf(l);
-          return d != null && d.isAfter(rangeStart);
-        }).toList();
-        final visitsInRange = _controller.sellerVisits.where((v) {
-          final d = _dateOf(v);
-          return d != null && d.isAfter(rangeStart);
-        }).toList();
-
-        final properties = _controller.properties;
         final totalViews = insights?.propertyViews ?? 0;
         final totalSaves = insights?.savedByBuyers ?? 0;
         final enquiries = insights?.enquiries ?? 0;
         final siteVisits = insights?.siteVisits ?? 0;
+        final scheduledVisits = insights?.scheduledVisits ?? 0;
+        final completedVisits = insights?.completedVisits ?? 0;
         final activeOffers = insights?.activeOffers ?? 0;
-        const unavailable = '—';
 
-        final weekly =
-        _weeklyBuckets(leadsInRange, visitsInRange, rangeStart, now);
-        final topProperty = _topPerformingProperty(properties);
-        final topPropertyEnquiries = topProperty == null
-            ? 0
-            : _controller.sellerLeads
-            .where((l) => (l['propertyId'] ?? '').toString() == topProperty.id)
-            .length;
-
-        return RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () async {
-            await Future.wait([
-              _controller.loadSellerHome(silent: true),
-              _controller.loadSellerInsights(
-                period: _period.value,
-                silent: true,
+        return Column(
+          children: [
+            SellerWaveHeader(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 28.h),
+                child: _buildHeader(),
               ),
-            ]);
-          },
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 110.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SellerWaveHeader(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 40.h),
-                    child: _buildHeader(),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () async {
+                  await Future.wait([
+                    _controller.loadSellerHome(silent: true),
+                    _controller.loadSellerInsights(
+                      period: _period.value,
+                      silent: true,
+                    ),
+                  ]);
+                },
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics(),
                   ),
-                ),
-
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 0),
+                  padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildRangeSelector(),
-                      SizedBox(height: 16.h),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildRangeSelector(),
+                            SizedBox(height: 16.h),
 
                       if (isFirstLoad) ...[
                         _buildLoadingBlock(),
@@ -189,127 +172,35 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                           SizedBox(height: 12.h),
                         ],
 
-                        // Row 1: Property Views + Saved by Buyers
+                        // Floating Water-Wave Circles Overview
                         StaggeredSlideEntrance(
                           index: 0,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _animatedStatCard(
-                                  icon: Icons.remove_red_eye_outlined,
-                                  iconBg: const Color(0xFFDCFCE7),
-                                  iconColor: const Color(0xFF16A34A),
-                                  label: 'PROPERTY VIEWS',
-                                  value: hasInsights ? '$totalViews' : unavailable,
-                                  deltaLabel: hasInsights
-                                      ? 'In selected period'
-                                      : 'Unavailable',
-                                  colors: SellerStatPalettes.palette1,
-                                  phaseOffset: 0.0,
-                                  onTap: _goProperties,
-                                ),
-                              ),
-                              SizedBox(width: 12.w),
-                              Expanded(
-                                child: _animatedStatCard(
-                                  icon: Icons.bookmark_border_rounded,
-                                  iconBg: const Color(0xFFE0F2FE),
-                                  iconColor: const Color(0xFF0284C7),
-                                  label: 'SAVED BY BUYERS',
-                                  value: hasInsights ? '$totalSaves' : unavailable,
-                                  deltaLabel:
-                                      hasInsights ? 'Active saves' : 'Unavailable',
-                                  colors: SellerStatPalettes.palette2,
-                                  phaseOffset: 0.20,
-                                  onTap: _goProperties,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(height: 12.h),
-
-                        // Row 2: Enquiries + Site Visits
-                        StaggeredSlideEntrance(
-                          index: 1,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _animatedStatCard(
-                                  icon: Icons.chat_bubble_outline_rounded,
-                                  iconBg: const Color(0xFFFEF3C7),
-                                  iconColor: const Color(0xFFD97706),
-                                  label: 'ENQUIRIES',
-                                  value: hasInsights ? '$enquiries' : unavailable,
-                                  deltaLabel:
-                                      hasInsights ? 'All lead statuses' : 'Unavailable',
-                                  colors: SellerStatPalettes.palette3,
-                                  phaseOffset: 0.40,
-                                  onTap: _goPartner,
-                                ),
-                              ),
-                              SizedBox(width: 12.w),
-                              Expanded(
-                                child: _animatedStatCard(
-                                  icon: Icons.person_pin_circle_outlined,
-                                  iconBg: const Color(0xFFEDE9FE),
-                                  iconColor: const Color(0xFF7C3AED),
-                                  label: 'SITE VISITS',
-                                  value: hasInsights ? '$siteVisits' : unavailable,
-                                  deltaLabel: hasInsights
-                                      ? '${insights.scheduledVisits} scheduled • ${insights.completedVisits} done'
-                                      : 'Unavailable',
-                                  colors: SellerStatPalettes.palette4,
-                                  phaseOffset: 0.60,
-                                  onTap: _goPartner,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(height: 12.h),
-
-                        // Row 3: Active Offers
-                        StaggeredSlideEntrance(
-                          index: 2,
-                          child: _animatedStatCard(
-                            icon: Icons.handshake_outlined,
-                            iconBg: const Color(0xFFDCFCE7),
-                            iconColor: const Color(0xFF16A34A),
-                            label: 'ACTIVE OFFERS',
-                            value: hasInsights ? '$activeOffers' : unavailable,
-                            deltaLabel: hasInsights
-                                ? 'Pending offers in selected period'
-                                : 'Unavailable',
-                            colors: SellerStatPalettes.palette1,
-                            phaseOffset: 0.80,
-                            onTap: _goPartner,
-                          ),
-                        ),
-                        SizedBox(height: 18.h),
-
-                        StaggeredSlideEntrance(
-                          index: 3,
-                          child: _buildBuyerActivityCard(weekly),
-                        ),
-                        SizedBox(height: 18.h),
-
-                        StaggeredSlideEntrance(
-                          index: 4,
-                          child: _buildListingFunnelCard(
+                          child: _buildFloatingWaterCirclesCard(
                             views: totalViews,
                             saves: totalSaves,
                             enquiries: enquiries,
-                            activeOffers: activeOffers,
+                            visits: siteVisits,
+                            scheduledVisits: scheduledVisits,
+                            completedVisits: completedVisits,
+                            offers: activeOffers,
                             hasData: hasInsights,
                           ),
                         ),
                         SizedBox(height: 18.h),
 
+                        // Insights Comparison Chart Graph
                         StaggeredSlideEntrance(
-                          index: 5,
-                          child: _buildTopListingCard(
-                              topProperty, topPropertyEnquiries),
+                          index: 1,
+                          child: _buildInsightsChartCard(
+                            views: totalViews,
+                            saves: totalSaves,
+                            enquiries: enquiries,
+                            visits: siteVisits,
+                            scheduledVisits: scheduledVisits,
+                            completedVisits: completedVisits,
+                            offers: activeOffers,
+                            hasData: hasInsights,
+                          ),
                         ),
                       ],
                     ],
@@ -318,6 +209,9 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
               ],
             ),
           ),
+              ),
+            ),
+          ],
         );
       }),
     );
@@ -374,37 +268,52 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                     child: hasLocal
                         ? Image.file(File(localPath), fit: BoxFit.cover)
                         : hasNet
-                        ? ImageCase(
-                      url: netUrl,
-                      width: 36.w,
-                      height: 36.w,
-                      fit: BoxFit.cover,
-                      fallbackIcon: Icons.person,
-                    )
-                        : Center(
-                      child: Text(
-                        _initialsOf(name),
-                        style: GoogleFonts.poppins(
-                          fontSize: 11.5.sp,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
+                            ? ImageCase(
+                                url: netUrl,
+                                width: 36.w,
+                                height: 36.w,
+                                fit: BoxFit.cover,
+                                fallbackIcon: Icons.person,
+                              )
+                            : Center(
+                                child: Text(
+                                  _initialsOf(name),
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.sp,
+                                  ),
+                                ),
+                              ),
                   ),
                 );
               }),
             ),
           ],
         ),
-        SizedBox(height: 8.h),
-        Text(
-          'Understand how buyers engage with your listings',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.poppins(
-            fontSize: 11.sp,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFFD1FAE5),
+        SizedBox(height: 10.h),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 5.h),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20.r),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_graph_rounded,
+                  size: 14.sp, color: const Color(0xFFA7F3D0)),
+              SizedBox(width: 6.w),
+              Text(
+                'Live property performance & buyer demand',
+                style: GoogleFonts.poppins(
+                  fontSize: 10.5.sp,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -413,65 +322,67 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
 
   String _initialsOf(String name) {
     final parts =
-    name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'AG';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
-        .toUpperCase();
+        name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.isEmpty) return 'DG';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   Widget _buildRangeSelector() {
-    return Obx(() {
-      final currentLabel = _periodOptions[_period.value] ?? 'Last 30 days';
-
-      return GestureDetector(
-        onTap: () => _showRangePickerSheet(),
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24.r),
-            border: Border.all(color: _mintBorder, width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.calendar_month_outlined,
-                  size: 15.sp, color: _darkGreen),
-              SizedBox(width: 6.w),
-              Text(
-                currentLabel,
-                style: GoogleFonts.poppins(
-                  fontSize: 11.5.sp,
-                  fontWeight: FontWeight.w700,
-                  color: _navy,
-                ),
-              ),
-              SizedBox(width: 4.w),
-              Icon(Icons.keyboard_arrow_down_rounded,
-                  size: 16.sp, color: const Color(0xFF64748B)),
-            ],
+    final label = _periodOptions[_period.value] ?? 'Last 30 days';
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Performance Overview',
+          style: GoogleFonts.poppins(
+            fontSize: 15.sp,
+            fontWeight: FontWeight.w800,
+            color: _navy,
           ),
         ),
-      );
-    });
+        InkWell(
+          onTap: _openRangePicker,
+          borderRadius: BorderRadius.circular(20.r),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20.r),
+              border: Border.all(color: _mintBorder, width: 1.2),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_today_outlined,
+                    size: 13.sp, color: _darkGreen),
+                SizedBox(width: 6.w),
+                Text(
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.sp,
+                    fontWeight: FontWeight.w600,
+                    color: _navy,
+                  ),
+                ),
+                SizedBox(width: 3.w),
+                Icon(Icons.keyboard_arrow_down_rounded,
+                    size: 16.sp, color: _darkGreen),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
-  void _showRangePickerSheet() {
+  void _openRangePicker() {
     Get.bottomSheet(
       Container(
-        padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 24.h),
+        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 26.h),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
-          border: Border.all(color: _mintBorder, width: 1),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -482,62 +393,45 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
                 width: 40.w,
                 height: 4.h,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: Colors.grey.shade300,
                   borderRadius: BorderRadius.circular(2.r),
                 ),
               ),
             ),
-            SizedBox(height: 16.h),
+            SizedBox(height: 14.h),
             Text(
-              'Select Time Range',
+              'Select Period',
               style: GoogleFonts.poppins(
-                fontSize: 15.sp,
-                fontWeight: FontWeight.bold,
+                fontSize: 16.sp,
+                fontWeight: FontWeight.w800,
                 color: _navy,
               ),
             ),
-            SizedBox(height: 4.h),
-            Text(
-              'Filter analytics and buyer interactions',
-              style: GoogleFonts.poppins(
-                fontSize: 11.sp,
-                color: const Color(0xFF64748B),
-              ),
-            ),
-            SizedBox(height: 16.h),
+            SizedBox(height: 10.h),
             ..._periodOptions.entries.map((entry) {
               final isSelected = _period.value == entry.key;
               return Container(
                 margin: EdgeInsets.only(bottom: 8.h),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? const Color(0xFFEAF5F1)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12.r),
+                  color: isSelected ? _mintBg : Colors.white,
+                  borderRadius: BorderRadius.circular(14.r),
                   border: Border.all(
                     color: isSelected ? _darkGreen : _mintBorder,
-                    width: isSelected ? 1.5 : 1,
                   ),
                 ),
                 child: ListTile(
-                  dense: true,
-                  leading: Icon(
-                    Icons.date_range_rounded,
-                    color: isSelected ? _darkGreen : const Color(0xFF64748B),
-                    size: 20.sp,
-                  ),
                   title: Text(
                     entry.value,
                     style: GoogleFonts.poppins(
                       fontSize: 13.sp,
                       fontWeight:
-                      isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? _navy : const Color(0xFF334155),
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: _navy,
                     ),
                   ),
                   trailing: isSelected
                       ? Icon(Icons.check_circle_rounded,
-                      color: _darkGreen, size: 20.sp)
+                          color: _darkGreen, size: 20.sp)
                       : null,
                   onTap: () {
                     _period.value = entry.key;
@@ -601,587 +495,474 @@ class _SellerInsightsScreenState extends State<SellerInsightsScreen> {
           ),
           SizedBox(height: 16.h),
           ShimmerWidget.box(
-              width: double.infinity, height: 150.h, borderRadius: 20.r),
+              width: double.infinity, height: 180.h, borderRadius: 20.r),
         ],
       ),
     );
   }
 
-  Widget _animatedStatCard({
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required String label,
-    required String value,
-    required List<Color> colors,
-    required double phaseOffset,
-    double? delta,
-    String? deltaLabel,
-    VoidCallback? onTap,
+  // ---------------------------------------------------------------------------
+  // FLOATING WATER-WAVE CIRCLES CARD
+  // ---------------------------------------------------------------------------
+  Widget _buildFloatingWaterCirclesCard({
+    required int views,
+    required int saves,
+    required int enquiries,
+    required int visits,
+    required int scheduledVisits,
+    required int completedVisits,
+    required int offers,
+    required bool hasData,
   }) {
-    Widget? trend;
-    if (delta != null) {
-      final positive = delta >= 0;
-      trend = Row(
-        children: [
-          Icon(
-              positive
-                  ? Icons.arrow_upward_rounded
-                  : Icons.arrow_downward_rounded,
-              size: 11.sp,
-              color: positive
-                  ? const Color(0xFF16A34A)
-                  : const Color(0xFFDC2626)),
-          SizedBox(width: 2.w),
-          Expanded(
-            child: Text(
-              '${delta.abs().toStringAsFixed(0)}% vs prev period',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                fontSize: 9.sp,
-                fontWeight: FontWeight.w600,
-                color: positive
-                    ? const Color(0xFF16A34A)
-                    : const Color(0xFFDC2626),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else if (deltaLabel != null) {
-      trend = Text(
-        deltaLabel,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: GoogleFonts.poppins(
-            fontSize: 9.sp, color: AppColors.textSecondary),
-      );
-    }
+    final maxVal = math.max(
+      1,
+      [views, saves, enquiries, visits, offers].reduce(math.max),
+    );
+    final circles = [
+      (
+        label: 'Views',
+        sub: null as String?,
+        count: views,
+        color: const Color(0xFF16A34A),
+        secondary: const Color(0xFF4ADE80),
+        phase: 0.0,
+        floatAmp: 5.0,
+        onTap: _goProperties,
+      ),
+      (
+        label: 'Saves',
+        sub: null as String?,
+        count: saves,
+        color: const Color(0xFF0284C7),
+        secondary: const Color(0xFF38BDF8),
+        phase: 0.22,
+        floatAmp: 6.5,
+        onTap: _goProperties,
+      ),
+      (
+        label: 'Enquiries',
+        sub: null as String?,
+        count: enquiries,
+        color: const Color(0xFFD97706),
+        secondary: const Color(0xFFFBBF24),
+        phase: 0.45,
+        floatAmp: 5.5,
+        onTap: _goPartner,
+      ),
+      (
+        label: 'Visits',
+        sub: hasData ? '$scheduledVisits sched • $completedVisits done' : null,
+        count: visits,
+        color: const Color(0xFF7C3AED),
+        secondary: const Color(0xFFA78BFA),
+        phase: 0.68,
+        floatAmp: 6.0,
+        onTap: _goPartner,
+      ),
+      (
+        label: 'Offers',
+        sub: null as String?,
+        count: offers,
+        color: const Color(0xFF0A5C4A),
+        secondary: const Color(0xFF14A383),
+        phase: 0.88,
+        floatAmp: 5.0,
+        onTap: _goPartner,
+      ),
+    ];
 
-    return MultiColorAnimatedBorderCard(
-      colors: colors,
-      phaseOffset: phaseOffset,
-      borderRadius: 18,
-      borderWidth: 2.0,
-      padding: EdgeInsets.all(13.r),
-      onTap: onTap,
+    return Container(
+      padding: EdgeInsets.all(16.r),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22.r),
+        border: Border.all(color: _mintBorder, width: 1.2),
+        boxShadow: AppDecorations.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: EdgeInsets.all(7.r),
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(10.r),
+              Text(
+                'Live Engagement Waves',
+                style: GoogleFonts.poppins(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w800,
+                  color: _navy,
                 ),
-                child: Icon(icon, size: 16.sp, color: iconColor),
               ),
-              Icon(Icons.arrow_outward_rounded,
-                  size: 13.sp, color: iconColor.withValues(alpha: 0.65)),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 3.h),
+                decoration: BoxDecoration(
+                  color: _mintBg,
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(color: _mintBorder),
+                ),
+                child: Text(
+                  'LIVE PULSE',
+                  style: GoogleFonts.poppins(
+                    fontSize: 8.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: _darkGreen,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
             ],
           ),
-          SizedBox(height: 10.h),
-          Text(
-            label,
-            style: GoogleFonts.poppins(
-              fontSize: 8.8.sp,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
-              letterSpacing: 0.3,
-            ),
+          SizedBox(height: 16.h),
+          AnimatedBuilder(
+            animation: _waveCtrl,
+            builder: (context, _) {
+              final t = _waveCtrl.value;
+              return Wrap(
+                spacing: 12.w,
+                runSpacing: 14.h,
+                alignment: WrapAlignment.spaceEvenly,
+                children: circles.map((item) {
+                  final dy =
+                      math.sin((t + item.phase) * math.pi * 2) * item.floatAmp;
+                  final fill = hasData
+                      ? (item.count == 0
+                          ? 0.18
+                          : (0.28 + (item.count / maxVal) * 0.58)
+                              .clamp(0.28, 0.88))
+                      : 0.16;
+
+                  return Transform.translate(
+                    offset: Offset(0, dy),
+                    child: GestureDetector(
+                      onTap: item.onTap,
+                      child: SizedBox(
+                        width: 92.w,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 74.w,
+                              height: 74.w,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: item.color.withValues(alpha: 0.06),
+                                border: Border.all(
+                                  color: item.color.withValues(alpha: 0.35),
+                                  width: 1.8,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: item.color.withValues(alpha: 0.16),
+                                    blurRadius: 14,
+                                    spreadRadius: -2,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    CustomPaint(
+                                      size: Size(74.w, 74.w),
+                                      painter: _WaterWaveCirclePainter(
+                                        progress: t,
+                                        phaseOffset: item.phase,
+                                        fillFraction: fill,
+                                        primaryColor: item.color,
+                                        secondaryColor: item.secondary,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 7.w,
+                                        vertical: 2.h,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.86),
+                                        borderRadius: BorderRadius.circular(10.r),
+                                      ),
+                                      child: Text(
+                                        hasData ? '${item.count}' : '—',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 15.sp,
+                                          fontWeight: FontWeight.w800,
+                                          color: _navy,
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 6.h),
+                            Text(
+                              item.label,
+                              style: GoogleFonts.poppins(
+                                fontSize: 10.5.sp,
+                                fontWeight: FontWeight.w700,
+                                color: _navy,
+                              ),
+                            ),
+                            if (item.sub != null) ...[
+                              SizedBox(height: 1.h),
+                              Text(
+                                item.sub!,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 8.5.sp,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
           ),
-          SizedBox(height: 2.h),
-          Text(
-            value,
-            style: GoogleFonts.poppins(
-              fontSize: 20.sp,
-              fontWeight: FontWeight.w800,
-              color: _navy,
-              height: 1.1,
-            ),
-          ),
-          SizedBox(height: 4.h),
-          if (trend != null) trend,
         ],
       ),
     );
   }
 
-  List<_WeekPoint> _weeklyBuckets(
-      List leads,
-      List visits,
-      DateTime rangeStart,
-      DateTime now,
-      ) {
-    const bucketCount = 4;
-    final totalMs = now.difference(rangeStart).inMilliseconds;
-    final bucketMs = (totalMs / bucketCount).clamp(1, double.infinity);
-    final buckets =
-    List.generate(bucketCount, (_) => _WeekPoint(enquiries: 0, visits: 0));
-
-    for (final l in leads) {
-      final d = _dateOf(l);
-      if (d == null) continue;
-      final offset = d.difference(rangeStart).inMilliseconds;
-      var idx = (offset / bucketMs).floor();
-      if (idx < 0) idx = 0;
-      if (idx >= bucketCount) idx = bucketCount - 1;
-      buckets[idx].enquiries++;
-    }
-    for (final v in visits) {
-      final d = _dateOf(v);
-      if (d == null) continue;
-      final offset = d.difference(rangeStart).inMilliseconds;
-      var idx = (offset / bucketMs).floor();
-      if (idx < 0) idx = 0;
-      if (idx >= bucketCount) idx = bucketCount - 1;
-      buckets[idx].visits++;
-    }
-    return buckets;
-  }
-
-  Widget _buildBuyerActivityCard(List<_WeekPoint> weekly) {
-    final hasAnyActivity = weekly.any((w) => w.enquiries > 0 || w.visits > 0);
-    return _tappable(
-      onTap: _goPartner,
-      child: Container(
-        padding: EdgeInsets.all(16.r),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20.r),
-          border: Border.all(color: _mintBorder, width: 1.2),
-          boxShadow: AppDecorations.cardShadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Buyer Activity',
-                    style: GoogleFonts.poppins(
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w800,
-                        color: _navy)),
-                Row(
-                  children: [
-                    _legendDot(const Color(0xFF16A34A), 'Visits'),
-                    SizedBox(width: 10.w),
-                    _legendDot(_navy, 'Enquiries'),
-                  ],
-                ),
-              ],
-            ),
-            SizedBox(height: 16.h),
-            if (!hasAnyActivity) ...[
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 20.h),
-                child: Center(
-                  child: Column(
-                    children: [
-                      Icon(Icons.bar_chart_rounded,
-                          size: 32.sp, color: Colors.grey.shade400),
-                      SizedBox(height: 6.h),
-                      Text('No buyer activity in this period yet.',
-                          style: GoogleFonts.poppins(
-                              fontSize: 11.sp,
-                              color: AppColors.textSecondary)),
-                    ],
-                  ),
-                ),
-              ),
-            ] else ...[
-              SizedBox(
-                height: 120.h,
-                width: double.infinity,
-                child: CustomPaint(
-                  painter: _ActivityLineChartPainter(
-                    seriesA: weekly.map((w) => w.enquiries.toDouble()).toList(),
-                    seriesB: weekly.map((w) => w.visits.toDouble()).toList(),
-                    colorA: _navy,
-                    colorB: const Color(0xFF16A34A),
-                  ),
-                ),
-              ),
-              SizedBox(height: 8.h),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(
-                  weekly.length,
-                      (i) => Text('W${i + 1}',
-                      style: GoogleFonts.poppins(
-                          fontSize: 9.5.sp,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _legendDot(Color color, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-            width: 7.w,
-            height: 7.w,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        SizedBox(width: 4.w),
-        Text(label,
-            style: GoogleFonts.poppins(
-                fontSize: 9.5.sp,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
-
-  Widget _buildListingFunnelCard({
+  // ---------------------------------------------------------------------------
+  // INSIGHTS BAR CHART GRAPH
+  // ---------------------------------------------------------------------------
+  Widget _buildInsightsChartCard({
     required int views,
     required int saves,
     required int enquiries,
-    required int activeOffers,
+    required int visits,
+    required int scheduledVisits,
+    required int completedVisits,
+    required int offers,
     required bool hasData,
   }) {
-    final maxVal = [views, saves, enquiries, activeOffers, 1]
-        .reduce((a, b) => a > b ? a : b);
+    final bars = [
+      (label: 'Views', value: views, color: const Color(0xFF16A34A)),
+      (label: 'Saves', value: saves, color: const Color(0xFF0284C7)),
+      (label: 'Enquiries', value: enquiries, color: const Color(0xFFD97706)),
+      (label: 'Visits', value: visits, color: const Color(0xFF7C3AED)),
+      (label: 'Offers', value: offers, color: const Color(0xFF0A5C4A)),
+    ];
+
+    final maxVal = math.max(
+      1,
+      bars.map((b) => b.value).reduce(math.max),
+    );
+
     return Container(
       padding: EdgeInsets.all(16.r),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
+        borderRadius: BorderRadius.circular(22.r),
         border: Border.all(color: _mintBorder, width: 1.2),
         boxShadow: AppDecorations.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Listing Funnel',
-              style: GoogleFonts.poppins(
-                  fontSize: 14.sp, fontWeight: FontWeight.w800, color: _navy)),
-          SizedBox(height: 14.h),
-          _funnelRow('Views', views, maxVal, _darkGreen, _goProperties, hasData),
-          SizedBox(height: 12.h),
-          _funnelRow('Saves', saves, maxVal, const Color(0xFF0284C7),
-              _goProperties, hasData),
-          SizedBox(height: 12.h),
-          _funnelRow('Enquiries', enquiries, maxVal, const Color(0xFFD97706),
-              _goPartner, hasData),
-          SizedBox(height: 12.h),
-          _funnelRow('Offers', activeOffers, maxVal, const Color(0xFF16A34A),
-              _goPartner, hasData),
-        ],
-      ),
-    );
-  }
-
-  Widget _funnelRow(String label, int value, int maxVal, Color color,
-      VoidCallback onTap, bool hasData) {
-    final fraction = !hasData || maxVal == 0
-        ? 0.0
-        : (value / maxVal).clamp(0.03, 1.0);
-    return _tappable(
-      onTap: onTap,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 62.w,
-            child: Text(label,
-                style: GoogleFonts.poppins(
-                    fontSize: 11.sp,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary)),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6.r),
-              child: LinearProgressIndicator(
-                value: fraction,
-                minHeight: 8.h,
-                backgroundColor: const Color(0xFFF1F5F9),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-              ),
-            ),
-          ),
-          SizedBox(width: 10.w),
-          SizedBox(
-            width: 30.w,
-            child: Text(hasData ? '$value' : '—',
-                textAlign: TextAlign.end,
-                style: GoogleFonts.poppins(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w800,
-                    color: _navy)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  SellerPropertyBrief? _topPerformingProperty(
-      List<SellerPropertyBrief> properties) {
-    if (properties.isEmpty) return null;
-    SellerPropertyBrief? best;
-    num bestScore = -1;
-    for (final p in properties) {
-      final enquiriesForP = _controller.sellerLeads
-          .where((l) => (l['propertyId'] ?? '').toString() == p.id)
-          .length;
-      final num score = p.views + p.saves + enquiriesForP;
-      if (score > bestScore) {
-        bestScore = score;
-        best = p;
-      }
-    }
-    return best ?? properties.first;
-  }
-
-  Widget _buildTopListingCard(SellerPropertyBrief? p, int enquiries) {
-    if (p == null) {
-      return _tappable(
-        onTap: _goProperties,
-        child: Container(
-          padding: EdgeInsets.all(20.r),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20.r),
-            border: Border.all(color: _mintBorder, width: 1.2),
-          ),
-          child: Center(
-            child: Text('Add a property to see performance insights.',
-                style: GoogleFonts.poppins(
-                    fontSize: 12.sp, color: AppColors.textSecondary)),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: _mintBorder, width: 1.2),
-        boxShadow: AppDecorations.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Top Performing Listing',
-              style: GoogleFonts.poppins(
-                  fontSize: 14.sp, fontWeight: FontWeight.w800, color: _navy)),
-          SizedBox(height: 12.h),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12.r),
-                child: ImageCase(
-                  url: p.imageUrl,
-                  width: 78.w,
-                  height: 78.w,
-                  fit: BoxFit.cover,
-                  fallbackIcon: Icons.apartment,
+              Text(
+                'Insights Chart',
+                style: GoogleFonts.poppins(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w800,
+                  color: _navy,
                 ),
               ),
-              SizedBox(width: 12.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding:
-                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.5.h),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                              width: 5.5.w,
-                              height: 5.5.w,
-                              decoration: const BoxDecoration(
-                                  color: Color(0xFF16A34A),
-                                  shape: BoxShape.circle)),
-                          SizedBox(width: 4.w),
-                          Text('Active',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 9.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF15803D))),
-                        ],
-                      ),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 3.h),
+                decoration: BoxDecoration(
+                  color: _mintBg,
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(color: _mintBorder),
+                ),
+                child: Text(
+                  hasData
+                      ? '$scheduledVisits sched • $completedVisits done'
+                      : 'Unavailable',
+                  style: GoogleFonts.poppins(
+                    fontSize: 9.5.sp,
+                    fontWeight: FontWeight.w600,
+                    color: _darkGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 18.h),
+          SizedBox(
+            height: 158.h,
+            child: Stack(
+              children: [
+                // Subtle horizontal grid lines
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(
+                    4,
+                    (_) => Container(
+                      height: 1,
+                      color: const Color(0xFFEAF2EE),
                     ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      p.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                          fontSize: 13.5.sp,
-                          fontWeight: FontWeight.w800,
-                          color: _navy),
-                    ),
-                    if (p.addressLabel != null) ...[
-                      SizedBox(height: 2.h),
-                      Row(
+                  ),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: bars.map((b) {
+                    final ratio = hasData && b.value > 0
+                        ? (b.value / maxVal).clamp(0.08, 1.0)
+                        : 0.04;
+                    final barHeight = 104.h * ratio;
+
+                    return Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Icon(Icons.location_on_outlined,
-                              size: 12.sp, color: AppColors.textSecondary),
-                          SizedBox(width: 2.w),
-                          Expanded(
-                            child: Text(
-                              p.addressLabel!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                  fontSize: 10.sp,
-                                  color: AppColors.textSecondary),
+                          Text(
+                            hasData ? '${b.value}' : '—',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w800,
+                              color: _navy,
+                            ),
+                          ),
+                          SizedBox(height: 5.h),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 550),
+                            curve: Curves.easeOutCubic,
+                            width: 26.w,
+                            height: barHeight,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  b.color,
+                                  b.color.withValues(alpha: 0.58),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(10.r),
+                                bottom: Radius.circular(4.r),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: b.color.withValues(alpha: 0.22),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: 8.h),
+                          Text(
+                            b.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 10.sp,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ],
+                    );
+                  }).toList(),
                 ),
-              ),
-            ],
-          ),
-          SizedBox(height: 12.h),
-          Wrap(
-            spacing: 8.w,
-            runSpacing: 8.h,
-            children: [
-              _chip(Icons.remove_red_eye_outlined, '${p.views} Views'),
-              _chip(Icons.bookmark_border_rounded, '${p.saves} Saves'),
-              _chip(Icons.chat_bubble_outline_rounded, '$enquiries Enquiries'),
-            ],
-          ),
-          SizedBox(height: 14.h),
-          SizedBox(
-            width: double.infinity,
-            height: 42.h,
-            child: ElevatedButton(
-              onPressed: () =>
-                  Get.to(() => SellerPropertyDetailsScreen(property: p)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _darkGreen,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22.r)),
-              ),
-              child: Text('View Listing',
-                  style: GoogleFonts.poppins(
-                      fontSize: 12.sp,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white)),
+              ],
             ),
           ),
         ],
       ),
     );
   }
-
-  Widget _chip(IconData icon, String label) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-      decoration: BoxDecoration(
-        color: _mintBg,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: _mintBorder, width: 0.9),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12.sp, color: _darkGreen),
-          SizedBox(width: 4.w),
-          Text(label,
-              style: GoogleFonts.poppins(
-                  fontSize: 10.sp, fontWeight: FontWeight.w600, color: _navy)),
-        ],
-      ),
-    );
-  }
 }
 
-class _WeekPoint {
-  int enquiries;
-  int visits;
-  _WeekPoint({required this.enquiries, required this.visits});
-}
+class _WaterWaveCirclePainter extends CustomPainter {
+  final double progress;
+  final double phaseOffset;
+  final double fillFraction;
+  final Color primaryColor;
+  final Color secondaryColor;
 
-class _ActivityLineChartPainter extends CustomPainter {
-  final List<double> seriesA;
-  final List<double> seriesB;
-  final Color colorA;
-  final Color colorB;
-
-  _ActivityLineChartPainter({
-    required this.seriesA,
-    required this.seriesB,
-    required this.colorA,
-    required this.colorB,
+  _WaterWaveCirclePainter({
+    required this.progress,
+    required this.phaseOffset,
+    required this.fillFraction,
+    required this.primaryColor,
+    required this.secondaryColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final maxVal = [...seriesA, ...seriesB, 1.0].reduce((a, b) => a > b ? a : b);
+    final w = size.width;
+    final h = size.height;
+    final baseY = h * (1.0 - fillFraction);
+    final phase1 = (progress + phaseOffset) * math.pi * 2;
+    final phase2 = (-progress + phaseOffset * 1.5) * math.pi * 2;
 
-    void drawSeries(List<double> series, Color color) {
-      if (series.length < 2) return;
-      final path = Path();
-      final dx = size.width / (series.length - 1);
-      final points = <Offset>[];
-      for (int i = 0; i < series.length; i++) {
-        final x = dx * i;
-        final y = size.height - (series[i] / maxVal) * (size.height - 8) - 4;
-        points.add(Offset(x, y));
-      }
-      path.moveTo(points.first.dx, points.first.dy);
-      for (int i = 1; i < points.length; i++) {
-        final prev = points[i - 1];
-        final curr = points[i];
-        final mid = Offset((prev.dx + curr.dx) / 2, (prev.dy + curr.dy) / 2);
-        path.quadraticBezierTo(prev.dx, prev.dy, mid.dx, mid.dy);
-      }
-      path.lineTo(points.last.dx, points.last.dy);
+    // Back wave
+    final backPath = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 2) {
+      final y = baseY - 2 + math.sin((x / w) * math.pi * 2 + phase2) * 3.5;
+      backPath.lineTo(x, y);
+    }
+    backPath
+      ..lineTo(w, h)
+      ..close();
 
-      final linePaint = Paint()
-        ..color = color
-        ..strokeWidth = 2.4
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round;
-      canvas.drawPath(path, linePaint);
+    canvas.drawPath(
+      backPath,
+      Paint()..color = secondaryColor.withValues(alpha: 0.34),
+    );
 
-      final dotPaint = Paint()..color = color;
-      for (final pt in points) {
-        canvas.drawCircle(pt, 3.2, dotPaint);
-        canvas.drawCircle(
-            pt,
-            3.2,
-            Paint()
-              ..color = Colors.white
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5);
+    // Front wave
+    final frontPath = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 2) {
+      final y = baseY + math.sin((x / w) * math.pi * 2 + phase1) * 4.2;
+      frontPath.lineTo(x, y);
+    }
+    frontPath
+      ..lineTo(w, h)
+      ..close();
+
+    canvas.drawPath(
+      frontPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            primaryColor.withValues(alpha: 0.72),
+            primaryColor.withValues(alpha: 0.92),
+          ],
+        ).createShader(Rect.fromLTWH(0, baseY, w, h - baseY)),
+    );
+
+    // Subtle rising floating bubbles inside the water
+    final bubblePaint = Paint()..color = Colors.white.withValues(alpha: 0.42);
+    for (int i = 0; i < 3; i++) {
+      final bt = (progress + phaseOffset + i * 0.33) % 1.0;
+      final bx = w * (0.25 + i * 0.25) + math.sin(bt * math.pi * 2) * 3;
+      final by = h - bt * (h - baseY).clamp(8.0, h);
+      if (by > baseY + 3) {
+        canvas.drawCircle(Offset(bx, by), 1.8 + (i % 2), bubblePaint);
       }
     }
-
-    drawSeries(seriesB, colorB);
-    drawSeries(seriesA, colorA);
   }
 
   @override
-  bool shouldRepaint(covariant _ActivityLineChartPainter oldDelegate) {
-    return oldDelegate.seriesA != seriesA || oldDelegate.seriesB != seriesB;
-  }
+  bool shouldRepaint(covariant _WaterWaveCirclePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.fillFraction != fillFraction ||
+      oldDelegate.primaryColor != primaryColor;
 }

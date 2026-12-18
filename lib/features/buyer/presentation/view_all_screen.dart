@@ -7,6 +7,7 @@ import '../controllers/buyer_home_controller.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/animation_utils.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -360,7 +361,7 @@ class _ViewAllScreenState extends State<ViewAllScreen> {
         ),
         ListView.separated(
           physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
-          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 28.h),
+          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
           itemCount: _count,
           separatorBuilder: (_, __) => SizedBox(height: 16.h),
           itemBuilder: (context, index) {

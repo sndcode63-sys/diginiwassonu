@@ -26,44 +26,20 @@ const double _kGutter = 20;
 const int _kBaseDelay = 120;
 
 /// "Property Stories" – sits right below the search bar.
-/// Data: boosted / AI-suggested properties. If none → container (promo) stories.
+/// Strictly uses dynamic `propertyStories` from the API without fallbacks.
 class PropertyStoriesSection extends StatelessWidget {
   final BuyerHomeController controller;
   const PropertyStoriesSection({super.key, required this.controller});
 
   List<PropertyStoryModel> _stories() {
-    final hf = controller.homeFeed.value;
-    final storyFeed = hf?.propertyStories ?? [];
-    final boostedFeed = hf?.boostedProperties ?? [];
-    final standalone = controller.boostedPropertiesData.value?.properties ?? [];
-    final recommended = hf?.recommendedProperties ?? [];
-    final newListings = hf?.newListings ?? [];
+    final storyFeed = controller.homeFeed.value?.propertyStories ?? [];
+    if (storyFeed.isEmpty) return const [];
 
-    final List<Map<String, dynamic>> raw = storyFeed.isNotEmpty
-        ? storyFeed.map((e) => e.toJson()).toList()
-        : (boostedFeed.isNotEmpty
-            ? boostedFeed.map((e) => e.toJson()).toList()
-            : (standalone.isNotEmpty
-                ? standalone.map((e) => e.toJson()).toList()
-                : (recommended.isNotEmpty
-                    ? recommended.map((e) => e.toJson()).toList()
-                    : newListings.map((e) => e.toJson()).toList())));
-
-    final reviews = controller.testimonials
-        .where((t) => t.isActive && t.review.trim().isNotEmpty)
-        .toList();
-    final review = reviews.isNotEmpty ? reviews.first : null;
-
-    if (raw.isEmpty) {
-      return PropertyStoryModel.promoStories(review: review);
-    }
-
-    final list = <PropertyStoryModel>[
+    final raw = storyFeed.map((e) => e.toJson()).toList();
+    return <PropertyStoryModel>[
       for (int i = 0; i < raw.length && i < 10; i++)
         PropertyStoryModel.fromPropertyJson(raw[i], isNew: i == 0),
     ];
-    if (review != null) list.add(PropertyStoryModel.fromTestimonial(review));
-    return list;
   }
 
   void _openStories(List<PropertyStoryModel> stories, int index) {
@@ -81,14 +57,13 @@ class PropertyStoriesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final feed = controller.homeFeed.value?.boostedProperties ?? [];
-      final standalone = controller.boostedPropertiesData.value?.properties ?? [];
-      final loading = (controller.isLoading.value || controller.boostedLoading.value) &&
-          feed.isEmpty &&
-          standalone.isEmpty;
+      final storyFeed = controller.homeFeed.value?.propertyStories ?? [];
+      final loading = controller.isLoading.value && controller.homeFeed.value == null;
       final seen = PropertyStoryModel.seen.toSet(); // subscribe to changes
       final stories = loading ? <PropertyStoryModel>[] : _stories();
-      if (stories.isEmpty) return const SizedBox.shrink();
+      if (!loading && (storyFeed.isEmpty || stories.isEmpty)) {
+        return const SizedBox.shrink();
+      }
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -27,12 +27,12 @@ class PropertyReviewModel {
     String? uAvatar;
 
     if (json['user'] is Map) {
-      final u = json['user'] as Map<String, dynamic>;
+      final u = Map<String, dynamic>.from(json['user'] as Map);
       uId = u['_id']?.toString() ?? u['id']?.toString() ?? '';
       uName = u['name']?.toString() ?? uName;
       uAvatar = u['avatar']?.toString() ?? u['profileImage']?.toString();
     } else if (json['userId'] is Map) {
-      final u = json['userId'] as Map<String, dynamic>;
+      final u = Map<String, dynamic>.from(json['userId'] as Map);
       uId = u['_id']?.toString() ?? u['id']?.toString() ?? '';
       uName = u['name']?.toString() ?? uName;
       uAvatar = u['avatar']?.toString();

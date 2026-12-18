@@ -17,7 +17,7 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   static const String _splashGifPath = 'assets/splash_video.gif';
-  static const Duration _splashDuration = Duration(milliseconds: 7250); // Navigates ~750ms before 8000ms ends
+  static const Duration _splashDuration = Duration(milliseconds: 1800);
 
   bool _navigated = false;
   String? _preloadedRoute;

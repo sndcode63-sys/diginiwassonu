@@ -263,6 +263,17 @@ class NotificationPropertyDetails {
   bool get hasGallery => images.isNotEmpty || videos.isNotEmpty;
 
   static String _formatInr(num amount) {
+    String trimDec(double val) =>
+        val.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    if (amount >= 10000000) {
+      return '₹${trimDec(amount / 10000000)} Cr';
+    }
+    if (amount >= 100000) {
+      return '₹${trimDec(amount / 100000)} L';
+    }
+    if (amount >= 1000) {
+      return '₹${trimDec(amount / 1000)} K';
+    }
     final fmt = amount == amount.roundToDouble()
         ? NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0)
         : NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);

@@ -8,6 +8,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
@@ -61,22 +62,6 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF8),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'partner_add_property_fab',
-        onPressed: () => Get.toNamed(AppRoutes.agentAddProperty),
-        backgroundColor: _darkGreen,
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
-        icon: const Icon(Icons.add_rounded, color: Colors.white),
-        label: Text(
-          '+ Add Property',
-          style: TextStyle(
-            fontSize: 12.5.sp,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-      ),
       body: Obx(() {
         final list = c.filteredProperties;
         final totalCount = c.properties.length;
@@ -89,7 +74,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
           color: _darkGreen,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 100.h),
+            padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -440,6 +425,38 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
     );
   }
 
+  void _openPartnerPropertyDetails(PartnerProperty p) {
+    Get.toNamed(
+      AppRoutes.propertyDetails,
+      arguments: {
+        'viewOnly': true,
+        'isPartnerView': true,
+        'isPartner': true,
+        'role': 'partner',
+        'property': p.raw.isNotEmpty
+            ? p.raw
+            : {
+                '_id': p.id,
+                'propertyId': p.id,
+                'title': p.title,
+                'price': p.price,
+                'locality': p.locality,
+                'city': p.city,
+                'address': p.address,
+                'propertyType': p.propertyType,
+                'bedrooms': p.bedrooms,
+                'furnishing': p.furnishing,
+                'images': p.images,
+                'media': {'images': p.images},
+                'description': p.description,
+                'area': p.area,
+                'status': p.status,
+              },
+        'propertyId': p.id,
+      },
+    );
+  }
+
   Widget _dynamicPropertyCard(
       BuildContext context,
       PartnerHomeController c,
@@ -462,12 +479,12 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
         boxShadow: PartnerShadows.card,
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () => _showSimplePropertyView(context, p, c),
-            child: Stack(
+      child: InkWell(
+        onTap: () => _openPartnerPropertyDetails(p),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
               children: [
                 if (hasImage)
                   ImageCase(
@@ -626,7 +643,6 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
                   ),
               ],
             ),
-          ),
           Padding(
             padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 14.h),
             child: Column(
@@ -700,36 +716,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
                       ),
                       SizedBox(width: 8.w),
                       OutlinedButton.icon(
-                        onPressed: () {
-                          Get.toNamed(
-                            AppRoutes.propertyDetails,
-                            arguments: {
-                              'isPartnerView': true,
-                              'isPartner': true,
-                              'role': 'partner',
-                              'property': p.raw.isNotEmpty
-                                  ? p.raw
-                                  : {
-                                '_id': p.id,
-                                'propertyId': p.id,
-                                'title': p.title,
-                                'price': p.price,
-                                'locality': p.locality,
-                                'city': p.city,
-                                'address': p.address,
-                                'propertyType': p.propertyType,
-                                'bedrooms': p.bedrooms,
-                                'furnishing': p.furnishing,
-                                'images': p.images,
-                                'media': {'images': p.images},
-                                'description': p.description,
-                                'area': p.area,
-                                'status': p.status,
-                              },
-                              'propertyId': p.id,
-                            },
-                          );
-                        },
+                        onPressed: () => _openPartnerPropertyDetails(p),
                         icon: Icon(
                           Icons.visibility_outlined,
                           size: 16.sp,
@@ -765,33 +752,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () {
-                            Get.toNamed(
-                              AppRoutes.propertyDetails,
-                              arguments: {
-                                'property': p.raw.isNotEmpty
-                                    ? p.raw
-                                    : {
-                                  '_id': p.id,
-                                  'propertyId': p.id,
-                                  'title': p.title,
-                                  'price': p.price,
-                                  'locality': p.locality,
-                                  'city': p.city,
-                                  'address': p.address,
-                                  'propertyType': p.propertyType,
-                                  'bedrooms': p.bedrooms,
-                                  'furnishing': p.furnishing,
-                                  'images': p.images,
-                                  'media': {'images': p.images},
-                                  'description': p.description,
-                                  'area': p.area,
-                                  'status': p.status,
-                                },
-                                'propertyId': p.id,
-                              },
-                            );
-                          },
+                          onPressed: () => _openPartnerPropertyDetails(p),
                           icon: Icon(
                             Icons.visibility_outlined,
                             size: 16.sp,
@@ -884,6 +845,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1334,34 +1296,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
                           child: ElevatedButton.icon(
                             onPressed: () {
                               Navigator.pop(ctx);
-                              Get.toNamed(
-                                AppRoutes.propertyDetails,
-                                arguments: {
-                                  'isPartnerView': true,
-                                  'isPartner': true,
-                                  'role': 'partner',
-                                  'property': p.raw.isNotEmpty
-                                      ? p.raw
-                                      : {
-                                    '_id': p.id,
-                                    'propertyId': p.id,
-                                    'title': p.title,
-                                    'price': p.price,
-                                    'locality': p.locality,
-                                    'city': p.city,
-                                    'address': p.address,
-                                    'propertyType': p.propertyType,
-                                    'bedrooms': p.bedrooms,
-                                    'furnishing': p.furnishing,
-                                    'images': p.images,
-                                    'media': {'images': p.images},
-                                    'description': p.description,
-                                    'area': p.area,
-                                    'status': p.status,
-                                  },
-                                  'propertyId': p.id,
-                                },
-                              );
+                              _openPartnerPropertyDetails(p);
                             },
                             icon: Icon(
                               Icons.open_in_new_rounded,

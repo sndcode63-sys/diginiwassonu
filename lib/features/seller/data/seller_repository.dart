@@ -373,6 +373,61 @@ class SellerRepository {
     }
   }
 
+  /// List Offers: GET /api/v1/offers
+  Future<List<Map<String, dynamic>>> getSellerOffers({
+    String? period,
+    String? status,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    try {
+      final query = <String, dynamic>{
+        'page': page,
+        'limit': limit,
+        if (period != null && period.isNotEmpty) 'period': period,
+        if (status != null && status.isNotEmpty) 'status': status,
+      };
+      final response = await _apiService.get(
+        ApiConstants.offers,
+        queryParameters: query,
+      );
+      final data = _asMap(response.data);
+      _throwIfUnsuccessful(data, fallback: 'Could not fetch offers.');
+      final raw = data['data'];
+      if (raw is List) {
+        return raw
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      return const [];
+    } on DioException catch (e, st) {
+      AppLogger.e('Get Seller Offers failed', e, st);
+      throw SellerException(_extractMessage(e, fallback: 'Failed to load offers.'));
+    }
+  }
+
+  /// Update Offer Status: PATCH /api/v1/offers/:id/status
+  /// Seller status: "Accepted" or "Rejected".
+  Future<Map<String, dynamic>> updateOfferStatus(
+    String offerId, {
+    required String status,
+  }) async {
+    try {
+      final response = await _apiService.patch(
+        ApiConstants.offerStatus(offerId),
+        data: {'status': status},
+      );
+      final data = _asMap(response.data);
+      _throwIfUnsuccessful(data, fallback: 'Could not update offer status.');
+      final raw = data['data'];
+      return raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+    } on DioException catch (e, st) {
+      AppLogger.e('Update Offer Status failed', e, st);
+      throw SellerException(_extractMessage(e, fallback: 'Failed to update offer.'));
+    }
+  }
+
   /// Get Seller Properties: queries /v1/sellers/:id/properties,
   /// /newproperties/partner/:id, /newproperties/user/:id, etc., and merges locally created properties.
   Future<List<dynamic>> getSellerProperties(String id, {String? status}) async {

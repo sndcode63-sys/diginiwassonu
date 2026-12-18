@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/utils/app_layout.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
 import '../controllers/partner_home_controller.dart';
 import 'partner_bottom_sheets.dart';
@@ -94,7 +95,7 @@ class _PartnerTransactionHistoryScreenState
 
                   return ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 32.h),
+                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => SizedBox(height: 10.h),
                     itemBuilder: (ctx, index) {

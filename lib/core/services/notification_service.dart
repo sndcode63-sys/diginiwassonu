@@ -126,10 +126,18 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  bool _isForeground = true;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _isForeground = true;
       triggerInAppRefresh();
+      if (_pollingTimer == null) startNotificationPolling();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _isForeground = false;
     }
   }
 
@@ -444,12 +452,29 @@ class NotificationService with WidgetsBindingObserver {
   /// Called once after login/init and again on token refresh.
   Future<String?> _fetchAndSyncToken() async {
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      // iOS needs the APNs device token before FCM can issue a token.
+      if (Platform.isIOS) {
+        await FirebaseMessaging.instance.setAutoInitEnabled(true);
+        for (var attempt = 0; attempt < 6; attempt++) {
+          final apns = await FirebaseMessaging.instance.getAPNSToken();
+          if (apns != null && apns.isNotEmpty) break;
+          await Future.delayed(const Duration(seconds: 2));
+        }
+      }
+      String? token = await FirebaseMessaging.instance.getToken();
+      if (Platform.isIOS && (token == null || token.isEmpty)) {
+        // Retry once APNs token has been registered.
+        for (var attempt = 0; attempt < 3 && (token == null || token.isEmpty); attempt++) {
+          await Future.delayed(const Duration(seconds: 2));
+          token = await FirebaseMessaging.instance.getToken();
+        }
+      }
       if (token != null && token.isNotEmpty) {
         AppLogger.i('🔑 Device FCM Token obtained');
         await _registerDeviceWithBackend(token);
         return token;
       }
+      AppLogger.w('FCM token is empty on ${Platform.isIOS ? "iOS" : "Android"}');
     } catch (e) {
       AppLogger.w('Could not fetch FCM token: $e');
     }
@@ -741,9 +766,12 @@ class NotificationService with WidgetsBindingObserver {
   /// for whichever role is currently active and fire push notifications with sound.
   void startNotificationPolling() {
     _pollingTimer?.cancel();
-    _pollingTimer = Timer.periodic(const Duration(seconds: 45), (_) async {
+    _pollingTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
+      // Do not poll while the app is in the background (saves battery and data).
+      if (!_isForeground) return;
       try {
         final role = (await StorageService.instance.role)?.toLowerCase() ?? '';
+        if (role.isEmpty) return;
         if (role == 'buyer') {
           if (Get.isRegistered<BuyerHomeController>()) {
             await Get.find<BuyerHomeController>().fetchNotifications();

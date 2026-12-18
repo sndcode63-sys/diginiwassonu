@@ -1,4 +1,5 @@
 import '../../../core/config/app_config.dart';
+import '../../../core/utils/app_layout.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
+import '../../../core/network/api_service.dart';
+import '../data/home_repository.dart';
 import '../data/niwas_ai_service.dart';
 import '../models/property_model.dart';
 
@@ -33,6 +36,9 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
   bool _isAiComparing = false;
 
   final ScreenshotController _screenshotController = ScreenshotController();
+  final ScrollController _cardsScrollController = ScrollController();
+  final ScrollController _tableScrollController = ScrollController();
+  bool _isSyncingScroll = false;
 
   static const Color _green = Color(0xFF0A5C4A);
   static const Color _greenDark = Color(0xFF063B30);
@@ -57,11 +63,78 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     return PropertyModel.fromDynamic(raw).toJson();
   }
 
+  void _syncScroll(ScrollController source, ScrollController target) {
+    if (_isSyncingScroll || !source.hasClients || !target.hasClients) return;
+    final sourceMax = source.position.maxScrollExtent;
+    final targetMax = target.position.maxScrollExtent;
+    if (sourceMax <= 0 || targetMax <= 0) return;
+
+    _isSyncingScroll = true;
+    final ratio = (source.offset / sourceMax).clamp(0.0, 1.0);
+    target.jumpTo(ratio * targetMax);
+    _isSyncingScroll = false;
+  }
+
   @override
   void initState() {
     super.initState();
     _properties = widget.comparedProperties.map((p) => _normalizeProperty(p)).toList();
+    _cardsScrollController.addListener(
+      () => _syncScroll(_cardsScrollController, _tableScrollController),
+    );
+    _tableScrollController.addListener(
+      () => _syncScroll(_tableScrollController, _cardsScrollController),
+    );
+    _enrichPropertiesFromApi();
     _fetchAiComparison();
+  }
+
+  Future<void> _enrichPropertiesFromApi() async {
+    if (_properties.isEmpty) return;
+    final repo = HomeRepository(ApiService.instance);
+    bool changed = false;
+
+    await Future.wait(
+      List.generate(_properties.length, (index) async {
+        final cur = _properties[index];
+        final m = PropertyModel.fromDynamic(cur);
+        final lookupId = m.id.isNotEmpty
+            ? m.id
+            : (m.propertyCode.isNotEmpty ? m.propertyCode : '');
+        if (lookupId.isEmpty) return;
+        try {
+          final fullData = await repo.getPropertyById(lookupId);
+          if (fullData != null && fullData.isNotEmpty && mounted) {
+            final merged = Map<String, dynamic>.from(
+              cur is Map ? cur : <String, dynamic>{},
+            );
+            fullData.forEach((k, v) {
+              if (v != null &&
+                  !(v is String && v.trim().isEmpty) &&
+                  !(v is List && v.isEmpty) &&
+                  !(v is Map && v.isEmpty)) {
+                merged[k] = v;
+              }
+            });
+            if (index < _properties.length) {
+              _properties[index] = _normalizeProperty(merged);
+              changed = true;
+            }
+          }
+        } catch (_) {}
+      }),
+    );
+
+    if (changed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _cardsScrollController.dispose();
+    _tableScrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchAiComparison() async {
@@ -198,7 +271,7 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
             color: _scaffoldBg,
             child: SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
-              padding: EdgeInsets.only(bottom: 32.h),
+              padding: EdgeInsets.only(bottom: AppLayout.pageBottom),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -322,6 +395,7 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     }
 
     return SingleChildScrollView(
+      controller: _cardsScrollController,
       scrollDirection: Axis.horizontal,
       physics: const ClampingScrollPhysics(),
       clipBehavior: Clip.none,
@@ -471,64 +545,308 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     );
   }
 
-  Widget _buildComparisonTable() {
-    final bool isTwo = _properties.length == 2;
+  String _formatAreaValue(dynamic area) {
+    if (area == null) return '';
+    final str = area.toString().trim();
+    if (str.isEmpty || str == '0' || str.toLowerCase() == 'null') return '';
+    final lower = str.toLowerCase();
+    final hasUnit = lower.contains('sq') ||
+        lower.contains('ft') ||
+        lower.contains('yd') ||
+        lower.contains('yard') ||
+        lower.contains('acre') ||
+        lower.contains('hect') ||
+        lower.contains('gaj');
+    return hasUnit ? str : '$str sq.ft';
+  }
 
-    final configValues = _properties.map((e) => _getBhk(e)).toList();
-    final areaValues = _properties.map((e) => _getArea(e)).toList();
-    final possValues = _properties.map((e) => _getPossession(e)).toList();
-    final priceValues = _properties.map((e) => _getPrice(e)).toList();
-    final localityValues = _properties.map((e) => _getLocality(e)).toList();
-    final verifiedValues = _properties.map((e) => 'Verified').toList();
+  String _formatMoney(String val, {String suffix = ''}) {
+    final s = val.trim();
+    if (s.isEmpty || s == '0' || s.toLowerCase() == 'null') return '';
+    return s.startsWith('₹') ? '$s$suffix' : '₹$s$suffix';
+  }
+
+  Widget _buildComparisonTable() {
+    final bool isTwo = _properties.length <= 2;
+    final models = _properties.map((e) => PropertyModel.fromDynamic(e)).toList();
+
+    final List<({
+      IconData icon,
+      String label,
+      List<String> values,
+      bool alwaysShow,
+      bool isPrice,
+      bool isVerified,
+      bool isMultiLine,
+    })> candidates = [
+      (
+        icon: Icons.apartment_rounded,
+        label: 'Property Type',
+        values: models.map((m) {
+          final t = m.propertyType.isNotEmpty
+              ? m.propertyType
+              : (m.category.isNotEmpty ? m.category : m.bhkLabel);
+          return t.isNotEmpty ? t : '—';
+        }).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.swap_horiz_rounded,
+        label: 'Listing For',
+        values: models.map((m) => m.transactionType).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.grid_view_rounded,
+        label: 'Configuration',
+        values: models.map((m) {
+          final v = m.bhkLabel.trim();
+          return v.isNotEmpty ? v : '—';
+        }).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.crop_square_rounded,
+        label: 'Carpet Area',
+        values: models.map((m) {
+          final c = _formatAreaValue(m.carpetArea);
+          if (c.isNotEmpty) return c;
+          return m.areaDisplay.isNotEmpty ? m.areaDisplay : '—';
+        }).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.aspect_ratio_rounded,
+        label: 'Super Built-up',
+        values: models.map((m) => _formatAreaValue(m.superBuiltUpArea)).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.sell_rounded,
+        label: 'Price',
+        values: models.map((m) => m.formattedPrice).toList(),
+        alwaysShow: true,
+        isPrice: true,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.calculate_outlined,
+        label: 'Price / Sq.Ft',
+        values: models.map((m) => m.formattedPricePerSqft).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.calendar_today_rounded,
+        label: 'Possession',
+        values: models.map((m) {
+          if (m.status.isNotEmpty && m.status.toLowerCase() != 'null') {
+            return m.status;
+          }
+          return m.isReadyToMove ? 'Ready to Move' : 'Under Construction';
+        }).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.chair_outlined,
+        label: 'Furnishing',
+        values: models.map((m) => m.furnishingLabel).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.bathtub_outlined,
+        label: 'Bathrooms',
+        values: models.map((m) {
+          final b = m.bathrooms?.toString().trim() ?? '';
+          return (b.isNotEmpty && b != '0' && b.toLowerCase() != 'null') ? b : '';
+        }).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.balcony_outlined,
+        label: 'Balconies',
+        values: models.map((m) {
+          final b = m.balconies?.toString().trim() ?? '';
+          return (b.isNotEmpty && b != '0' && b.toLowerCase() != 'null') ? b : '';
+        }).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.layers_outlined,
+        label: 'Floor',
+        values: models.map((m) {
+          final f = m.floorNo?.toString().trim() ?? '';
+          final tf = m.totalFloors?.toString().trim() ?? '';
+          if (f.isNotEmpty && f != '0' && f.toLowerCase() != 'null') {
+            if (tf.isNotEmpty && tf != '0' && tf.toLowerCase() != 'null') {
+              return '$f of $tf';
+            }
+            return f;
+          }
+          return '';
+        }).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.explore_outlined,
+        label: 'Facing',
+        values: models.map((m) => m.facing).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.local_parking_outlined,
+        label: 'Parking',
+        values: models.map((m) => m.parking).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.build_outlined,
+        label: 'Maintenance',
+        values: models.map((m) => _formatMoney(m.maintenance, suffix: ' / mo')).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.account_balance_wallet_outlined,
+        label: 'Booking Amt',
+        values: models.map((m) => _formatMoney(m.bookingAmount)).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.business_outlined,
+        label: 'Project',
+        values: models.map((m) => m.projectName).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: true,
+      ),
+      (
+        icon: Icons.engineering_outlined,
+        label: 'Developer',
+        values: models.map((m) => m.developerName).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: true,
+      ),
+      (
+        icon: Icons.gavel_rounded,
+        label: 'RERA',
+        values: models.map((m) {
+          if (m.reraNumber.isNotEmpty) return m.reraNumber;
+          return m.hasRera ? 'Registered' : '';
+        }).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: false,
+      ),
+      (
+        icon: Icons.location_on_rounded,
+        label: 'Locality',
+        values: models.map((m) => m.formattedLocation).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: true,
+      ),
+      (
+        icon: Icons.star_outline_rounded,
+        label: 'Amenities',
+        values: models.map((m) {
+          if (m.amenities.isEmpty) return '';
+          final shown = m.amenities.take(5).join(', ');
+          return m.amenities.length > 5
+              ? '$shown (+${m.amenities.length - 5} more)'
+              : shown;
+        }).toList(),
+        alwaysShow: false,
+        isPrice: false,
+        isVerified: false,
+        isMultiLine: true,
+      ),
+      (
+        icon: Icons.verified_rounded,
+        label: 'Verification',
+        values: models.map((m) {
+          final v = m.propertyVerificationStatus;
+          return v.isNotEmpty ? v : 'Verified';
+        }).toList(),
+        alwaysShow: true,
+        isPrice: false,
+        isVerified: true,
+        isMultiLine: false,
+      ),
+    ];
+
+    final activeRows = candidates.where((row) {
+      if (row.alwaysShow) return true;
+      return row.values.any((v) => v.trim().isNotEmpty && v.trim() != '—');
+    }).toList();
 
     final tableWidget = Column(
-      children: [
-        _buildTableRowItem(
-          icon: Icons.grid_view_rounded,
-          label: 'Configuration',
-          values: configValues,
+      children: List.generate(activeRows.length, (idx) {
+        final row = activeRows[idx];
+        final normalizedValues = row.values
+            .map((v) => v.trim().isNotEmpty ? v.trim() : '—')
+            .toList();
+        return _buildTableRowItem(
+          icon: row.icon,
+          label: row.label,
+          values: normalizedValues,
+          isPrice: row.isPrice,
+          isVerified: row.isVerified,
+          isMultiLine: row.isMultiLine,
+          isLast: idx == activeRows.length - 1,
           isTwoColumns: isTwo,
-          rowIndex: 0,
-        ),
-        _buildTableRowItem(
-          icon: Icons.crop_square_rounded,
-          label: 'Carpet Area',
-          values: areaValues,
-          isTwoColumns: isTwo,
-          rowIndex: 1,
-        ),
-        _buildTableRowItem(
-          icon: Icons.calendar_today_rounded,
-          label: 'Possession',
-          values: possValues,
-          isTwoColumns: isTwo,
-          rowIndex: 2,
-        ),
-        _buildTableRowItem(
-          icon: Icons.sell_rounded,
-          label: 'Price',
-          values: priceValues,
-          isPrice: true,
-          isTwoColumns: isTwo,
-          rowIndex: 3,
-        ),
-        _buildTableRowItem(
-          icon: Icons.location_on_rounded,
-          label: 'Locality',
-          values: localityValues,
-          isTwoColumns: isTwo,
-          rowIndex: 4,
-        ),
-        _buildTableRowItem(
-          icon: Icons.verified_rounded,
-          label: 'Verification',
-          values: verifiedValues,
-          isVerified: true,
-          isLast: true,
-          isTwoColumns: isTwo,
-          rowIndex: 5,
-        ),
-      ],
+          rowIndex: idx,
+        );
+      }),
     );
 
     return Container(
@@ -541,13 +859,11 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
       child: isTwo
           ? tableWidget
           : SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const ClampingScrollPhysics(),
-        child: SizedBox(
-          width: 112.w + (_properties.length * 125.w),
-          child: tableWidget,
-        ),
-      ),
+              controller: _tableScrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: tableWidget,
+            ),
     );
   }
 
@@ -557,6 +873,7 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     required List<String> values,
     bool isPrice = false,
     bool isVerified = false,
+    bool isMultiLine = false,
     bool isLast = false,
     bool isTwoColumns = true,
     required int rowIndex,
@@ -612,7 +929,12 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
                         child: Center(
                           child: Padding(
                             padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 13.h),
-                            child: _buildCellValue(values[i], isPrice: isPrice, isVerified: isVerified),
+                            child: _buildCellValue(
+                              values[i],
+                              isPrice: isPrice,
+                              isVerified: isVerified,
+                              isMultiLine: isMultiLine,
+                            ),
                           ),
                         ),
                       ),
@@ -626,11 +948,16 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
                   children: [
                     if (i > 0) Container(width: 1, color: const Color(0xFFF1F5F9)),
                     SizedBox(
-                      width: 125.w,
+                      width: 145.w,
                       child: Center(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 13.h),
-                          child: _buildCellValue(values[i], isPrice: isPrice, isVerified: isVerified),
+                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 13.h),
+                          child: _buildCellValue(
+                            values[i],
+                            isPrice: isPrice,
+                            isVerified: isVerified,
+                            isMultiLine: isMultiLine,
+                          ),
                         ),
                       ),
                     ),
@@ -643,7 +970,12 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     );
   }
 
-  Widget _buildCellValue(String text, {bool isPrice = false, bool isVerified = false}) {
+  Widget _buildCellValue(
+    String text, {
+    bool isPrice = false,
+    bool isVerified = false,
+    bool isMultiLine = false,
+  }) {
     if (isVerified) {
       return Container(
         padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
@@ -673,7 +1005,7 @@ class _ComparePropertiesScreenState extends State<ComparePropertiesScreen> {
     return Text(
       text,
       textAlign: TextAlign.center,
-      maxLines: 2,
+      maxLines: isMultiLine ? 4 : 2,
       overflow: TextOverflow.ellipsis,
       style: GoogleFonts.poppins(
         fontSize: isPrice ? 12.5.sp : 11.sp,

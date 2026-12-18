@@ -13,6 +13,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/widgets/app_image.dart';
@@ -184,8 +185,8 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
             ]);
           },
           child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 110.h),
+            physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+            padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -471,15 +472,30 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
     }
   }
 
+  void _openSellerPropertyDetails(SellerPropertyBrief p) {
+    Get.toNamed(
+      AppRoutes.propertyDetails,
+      arguments: {
+        'viewOnly': true,
+        'isSellerView': true,
+        'role': 'seller',
+        if (p.raw != null && p.raw!.isNotEmpty) 'property': p.raw,
+        'propertyId': p.mongoId,
+      },
+    );
+  }
+
   Widget _buildLiveCard(SellerPropertyBrief p) {
-    return Container(
-      padding: EdgeInsets.all(14.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
-        boxShadow: AppDecorations.cardShadow,
-      ),
+    return GestureDetector(
+      onTap: () => _openSellerPropertyDetails(p),
+      child: Container(
+        padding: EdgeInsets.all(14.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
+          boxShadow: AppDecorations.cardShadow,
+        ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -638,8 +654,7 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
               children: [
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () =>
-                        Get.to(() => SellerPropertyDetailsScreen(property: p)),
+                    onPressed: () => _openSellerPropertyDetails(p),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFF1F5F9),
                       elevation: 0,
@@ -682,6 +697,7 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
           }),
         ],
       ),
+      ),
     );
   }
 
@@ -689,14 +705,16 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
     final completion = _calculateCompletionPercentage(p);
     final progressValue = completion / 100.0;
 
-    return Container(
-      padding: EdgeInsets.all(14.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
-        boxShadow: AppDecorations.cardShadow,
-      ),
+    return GestureDetector(
+      onTap: () => _openSellerPropertyDetails(p),
+      child: Container(
+        padding: EdgeInsets.all(14.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
+          boxShadow: AppDecorations.cardShadow,
+        ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -833,6 +851,7 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -847,14 +866,16 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
         : 'DigiNiwas Partner')
         : 'Not assigned yet';
 
-    return Container(
-      padding: EdgeInsets.all(14.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
-        boxShadow: AppDecorations.cardShadow,
-      ),
+    return GestureDetector(
+      onTap: () => _openSellerPropertyDetails(p),
+      child: Container(
+        padding: EdgeInsets.all(14.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFE5EFEA), width: 1.0),
+          boxShadow: AppDecorations.cardShadow,
+        ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -994,6 +1015,7 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
             ],
           ),
         ],
+      ),
       ),
     );
   }

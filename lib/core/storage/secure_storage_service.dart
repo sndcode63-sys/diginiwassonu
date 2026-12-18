@@ -14,10 +14,24 @@ class SecureStorageService {
   static const _userDataKey = 'user_data';
   static const _fcmTokenKey = 'fcm_token';
 
-  Future<void> saveAccessToken(String token) =>
-      _storage.write(key: _accessTokenKey, value: token);
+  // Access token is read on every API request. Keep it in memory and only
+  // touch the platform secure storage on the first read or after a change.
+  String? _cachedAccessToken;
+  bool _accessTokenLoaded = false;
 
-  Future<String?> getAccessToken() => _storage.read(key: _accessTokenKey);
+  Future<void> saveAccessToken(String token) {
+    _cachedAccessToken = token;
+    _accessTokenLoaded = true;
+    return _storage.write(key: _accessTokenKey, value: token);
+  }
+
+  Future<String?> getAccessToken() async {
+    if (_accessTokenLoaded) return _cachedAccessToken;
+    final token = await _storage.read(key: _accessTokenKey);
+    _cachedAccessToken = token;
+    _accessTokenLoaded = true;
+    return token;
+  }
 
   Future<void> saveRefreshToken(String token) =>
       _storage.write(key: _refreshTokenKey, value: token);
@@ -145,6 +159,8 @@ class SecureStorageService {
   }
 
   Future<void> clearTokens() async {
+    _cachedAccessToken = null;
+    _accessTokenLoaded = true;
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _userDataKey);
@@ -152,17 +168,35 @@ class SecureStorageService {
     await clearPendingSellerApplication();
   }
 
-  Future<void> deleteAll() => _storage.deleteAll();
+  Future<void> deleteAll() {
+    _cachedAccessToken = null;
+    _accessTokenLoaded = false;
+    return _storage.deleteAll();
+  }
 
   Future<bool> hasToken() async {
     final token = await getAccessToken();
     return token != null && token.isNotEmpty;
   }
 
-  Future<void> write({required String key, required String value}) =>
-      _storage.write(key: key, value: value);
+  Future<void> write({required String key, required String value}) {
+    if (key == _accessTokenKey) {
+      _cachedAccessToken = value;
+      _accessTokenLoaded = true;
+    }
+    return _storage.write(key: key, value: value);
+  }
 
-  Future<String?> read({required String key}) => _storage.read(key: key);
+  Future<String?> read({required String key}) async {
+    if (key == _accessTokenKey) return getAccessToken();
+    return _storage.read(key: key);
+  }
 
-  Future<void> delete({required String key}) => _storage.delete(key: key);
+  Future<void> delete({required String key}) {
+    if (key == _accessTokenKey) {
+      _cachedAccessToken = null;
+      _accessTokenLoaded = true;
+    }
+    return _storage.delete(key: key);
+  }
 }

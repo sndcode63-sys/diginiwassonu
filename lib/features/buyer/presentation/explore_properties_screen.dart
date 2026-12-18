@@ -786,7 +786,7 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
             )
           else if (!useGrid)
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 84.h),
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 72.h),
               sliver: SliverList.separated(
                 itemCount: props.length,
                 separatorBuilder: (_, __) => SizedBox(height: 14.h),
@@ -795,7 +795,7 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
             )
           else
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 84.h),
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 72.h),
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,

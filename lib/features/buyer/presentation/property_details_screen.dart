@@ -88,8 +88,10 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
           height: height,
           letterSpacing: ls);
 
+  late final String _controllerTag = 'prop_details_${identityHashCode(this)}';
+
   PropertyDetailsController get controller =>
-      Get.find<PropertyDetailsController>();
+      Get.find<PropertyDetailsController>(tag: _controllerTag);
 
   AgentRepository get _agentRepository {
     if (Get.isRegistered<AgentRepository>()) return Get.find<AgentRepository>();
@@ -172,6 +174,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       MediaQuery.of(context).padding.top + kToolbarHeight + _tabBarHeight;
 
   bool _isPartnerUser = false;
+  bool _isSellerUser = false;
 
   bool get isPartnerMode {
     if (Get.arguments is Map) {
@@ -187,11 +190,30 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     return _isPartnerUser;
   }
 
+  bool get isViewOnlyMode {
+    if (Get.arguments is Map) {
+      final args = Get.arguments as Map;
+      final role = args['role']?.toString().toLowerCase().trim() ?? '';
+      if (args['viewOnly'] == true ||
+          args['isSellerView'] == true ||
+          args['isPartnerView'] == true ||
+          args['isPartner'] == true ||
+          role == 'seller' ||
+          role == 'partner' ||
+          role == 'agent') {
+        return true;
+      }
+    }
+    return _isPartnerUser || _isSellerUser;
+  }
+
   void _detectPartnerRole() async {
     try {
       final role = (await StorageService.instance.role)?.toLowerCase() ?? '';
       if (role == 'partner' || role == 'agent') {
         if (mounted) setState(() => _isPartnerUser = true);
+      } else if (role == 'seller') {
+        if (mounted) setState(() => _isSellerUser = true);
       }
     } catch (_) {}
   }
@@ -199,11 +221,16 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   @override
   void initState() {
     super.initState();
+    if (!Get.isRegistered<PropertyDetailsController>(tag: _controllerTag)) {
+      Get.put(PropertyDetailsController(), tag: _controllerTag);
+    }
     _detectPartnerRole();
     _loadPropertyPinIcon();
     _pageController = PageController();
     _scrollController.addListener(_onScroll);
-    _initializeSavedStatus();
+    if (!isViewOnlyMode) {
+      _initializeSavedStatus();
+    }
     _shine.repeat();
   }
 
@@ -223,6 +250,9 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _activeTab.dispose();
+    if (Get.isRegistered<PropertyDetailsController>(tag: _controllerTag)) {
+      Get.delete<PropertyDetailsController>(tag: _controllerTag);
+    }
     super.dispose();
   }
 
@@ -516,8 +546,11 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     if (buyerId != null && buyerId.isNotEmpty) {
       final buyerHome = Get.isRegistered<BuyerHomeController>()
           ? Get.find<BuyerHomeController>()
-          : Get.put(BuyerHomeController());
-      await buyerHome.fetchSavedProperties(buyerId);
+          : Get.put(BuyerHomeController(), permanent: true);
+      // Reuse the saved list already loaded by Home. Only fetch when empty.
+      if (buyerHome.savedPropertiesList.isEmpty) {
+        await buyerHome.fetchSavedProperties(buyerId);
+      }
     }
   }
 
@@ -538,10 +571,10 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       return;
     }
 
-    final buyerHome = Get.isRegistered<BuyerHomeController>()
-        ? Get.find<BuyerHomeController>()
-        : Get.put(BuyerHomeController());
-    await buyerHome.toggleSaveProperty(buyerId, propertyId);
+          final buyerHome = Get.isRegistered<BuyerHomeController>()
+          ? Get.find<BuyerHomeController>()
+          : Get.put(BuyerHomeController(), permanent: true);
+      await buyerHome.toggleSaveProperty(buyerId, propertyId);
     detailsController.isFavorite.value = buyerHome.isPropertySaved(propertyId);
   }
 
@@ -582,10 +615,12 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   // ======================================================================
   @override
   Widget build(BuildContext context) {
-    final controller = Get.put(PropertyDetailsController());
-    final buyerHome = Get.isRegistered<BuyerHomeController>()
-        ? Get.find<BuyerHomeController>()
-        : Get.put(BuyerHomeController());
+    final controller = this.controller;
+    final BuyerHomeController? buyerHome = isViewOnlyMode
+        ? null
+        : (Get.isRegistered<BuyerHomeController>()
+            ? Get.find<BuyerHomeController>()
+            : Get.put(BuyerHomeController(), permanent: true));
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -609,9 +644,11 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
             if (controller.hasAmenities) tabs.add(('Amenities', _kAmenities));
             tabs.add(('Map & Location', _kLocation));
             if (hasGallery) tabs.add(('Gallery', _kGallery));
-            tabs.add(('Reviews', _kReviews));
-            if (controller.similarProperties.isNotEmpty) {
-              tabs.add(('Similar', _kSimilar));
+            if (!isViewOnlyMode) {
+              tabs.add(('Reviews', _kReviews));
+              if (controller.similarProperties.isNotEmpty) {
+                tabs.add(('Similar', _kSimilar));
+              }
             }
             _tabKeys = tabs.map((t) => t.$2).toList();
 
@@ -662,28 +699,25 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
                               key: _kGallery,
                               child: _buildGallerySection(imageUrls)),
                         ],
-                        if (!isPartnerMode) ...[
+                        if (!isViewOnlyMode) ...[
                           SizedBox(height: 26.h),
                           KeyedSubtree(
                               key: _kReviews,
                               child: _buildReviewsSection()),
-                        ],
-                        if (isPartnerMode) ...[
-                          SizedBox(height: 20.h),
-                          _buildBecomeTopPartnerBanner(),
                         ],
                         SizedBox(height: 26.h),
                       ],
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12.h),
-                    child: ServiceStoriesSection(controller: buyerHome),
+                if (!isViewOnlyMode && buyerHome != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12.h),
+                      child: ServiceStoriesSection(controller: buyerHome),
+                    ),
                   ),
-                ),
-                if (!isPartnerMode)
+                if (!isViewOnlyMode)
                   SliverToBoxAdapter(
                     child:
                     KeyedSubtree(key: _kSimilar, child: _buildSimilarProperties()),
@@ -695,7 +729,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
           }),
 
           // Floating buttons (bottom right): List Property upar, Schedule Visit neeche (Buyer only)
-          if (!isPartnerMode)
+          if (!isViewOnlyMode)
             Positioned(
               right: 16.w,
               bottom: 18.h,
@@ -718,7 +752,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
             ),
         ],
       ),
-      bottomNavigationBar: isPartnerMode ? null : _buildBottomActionBar(),
+      bottomNavigationBar: isViewOnlyMode ? null : _buildBottomActionBar(),
     );
   }
 
@@ -874,7 +908,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
 
   Widget _buildHeroAppBar(
       PropertyDetailsController controller,
-      BuyerHomeController buyerHome,
+      BuyerHomeController? buyerHome,
       List<String> imageUrls,
       ) {
     final double galleryHeight = 340.h;
@@ -890,12 +924,14 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       expandedHeight: galleryHeight,
       leadingWidth: 92.w,
       leading: _backPill(),
-      actions: [
-        _circleAction(
-            icon: Icons.share_outlined, onTap: controller.shareProperty),
-        _buildFavoriteAction(controller, buyerHome),
-        SizedBox(width: 8.w),
-      ],
+      actions: isViewOnlyMode
+          ? null
+          : [
+              _circleAction(
+                  icon: Icons.share_outlined, onTap: controller.shareProperty),
+              if (buyerHome != null) _buildFavoriteAction(controller, buyerHome),
+              SizedBox(width: 8.w),
+            ],
       flexibleSpace: LayoutBuilder(
         builder: (ctx, c) {
           final topPad = MediaQuery.of(ctx).padding.top;
@@ -2418,10 +2454,13 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.network(
-                          shown[i],
+                        CachedNetworkImage(
+                          imageUrl: shown[i],
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
+                          placeholder: (_, __) => Container(
+                            color: Colors.grey.shade200,
+                          ),
+                          errorWidget: (_, __, ___) => Container(
                             color: Colors.grey.shade200,
                             child: const Icon(Icons.broken_image,
                                 color: Colors.grey),
@@ -3425,7 +3464,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
 
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => Get.offNamed(
+                  onTap: () => Get.toNamed(
                     AppRoutes.propertyDetails,
                     arguments: {'property': item},
                     preventDuplicates: false,
@@ -7161,7 +7200,7 @@ class _SimilarPropertiesScreen extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         Get.back();
-        Get.offNamed(
+        Get.toNamed(
           AppRoutes.propertyDetails,
           arguments: {'property': item},
           preventDuplicates: false,

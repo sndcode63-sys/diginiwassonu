@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../config/auth_config.dart';
@@ -27,9 +25,10 @@ class FirebasePhoneAuthService {
   String? _verificationId;
   int? _resendToken;
   String? _phone;
-  PhoneAuthCredential? _autoCredential; // Android instant/auto verification
 
-  /// Sends the SMS. Completes when Firebase says "code sent" (or fails).
+  /// Sends the SMS. Completes ONLY when Firebase confirms the code was sent
+  /// (`codeSent`), so the UI never opens the OTP screen before the send
+  /// request has actually succeeded.
   Future<void> sendCode(String phone, {bool isResend = false}) async {
     final e164 = AuthConfig.e164(phone);
     AuthDebug.log('FIREBASE',
@@ -38,43 +37,54 @@ class FirebasePhoneAuthService {
     if (!isResend) {
       _verificationId = null;
       _resendToken = null;
-      _autoCredential = null;
     }
     _phone = phone;
 
     final completer = Completer<void>();
 
-    await _auth.verifyPhoneNumber(
-      phoneNumber: e164,
-      timeout: const Duration(seconds: 30),
-      forceResendingToken: isResend ? _resendToken : null,
-      verificationCompleted: (PhoneAuthCredential credential) {
-        AuthDebug.log('FIREBASE', 'verificationCompleted (auto-verified on device)');
-        _autoCredential = credential;
-        if (!completer.isCompleted) completer.complete();
-      },
-      verificationFailed: (FirebaseAuthException e) {
-        AuthDebug.error('FIREBASE', 'verificationFailed code=${e.code}', e.message);
-        if (!completer.isCompleted) {
-          completer.completeError(
-              FirebaseOtpException(_friendly(e), code: e.code));
-        }
-      },
-      codeSent: (String verificationId, int? resendToken) {
-        AuthDebug.log('FIREBASE',
-            'codeSent verificationId=${verificationId.substring(0, 6)}… resendToken=$resendToken');
-        _verificationId = verificationId;
-        _resendToken = resendToken;
-        if (!completer.isCompleted) completer.complete();
-      },
-      codeAutoRetrievalTimeout: (String verificationId) {
-        AuthDebug.log('FIREBASE', 'codeAutoRetrievalTimeout (user must type OTP)');
-        _verificationId = verificationId;
-      },
-    );
+    try {
+      await _auth.verifyPhoneNumber(
+        phoneNumber: e164,
+        timeout: const Duration(seconds: 30),
+        forceResendingToken: isResend ? _resendToken : null,
+        verificationCompleted: (PhoneAuthCredential credential) {
+          // Android may auto-retrieve the SMS. We still wait for `codeSent`
+          // and require the user to type the OTP in the OTP screen.
+          AuthDebug.log('FIREBASE', 'verificationCompleted (auto-retrieved on device)');
+        },
+        verificationFailed: (FirebaseAuthException e) {
+          AuthDebug.error('FIREBASE', 'verificationFailed code=${e.code}', e.message);
+          if (!completer.isCompleted) {
+            completer.completeError(FirebaseOtpException(_friendly(e), code: e.code));
+          }
+        },
+        codeSent: (String verificationId, int? resendToken) {
+          AuthDebug.log('FIREBASE', 'codeSent verificationId=${verificationId.substring(0, 6)}…');
+          _verificationId = verificationId;
+          _resendToken = resendToken;
+          if (!completer.isCompleted) completer.complete();
+        },
+        codeAutoRetrievalTimeout: (String verificationId) {
+          AuthDebug.log('FIREBASE', 'codeAutoRetrievalTimeout (user must type OTP)');
+          // Keep the existing verificationId; do not overwrite a newer one.
+          _verificationId ??= verificationId;
+          if (!completer.isCompleted) {
+            // Send already failed if we reach timeout without codeSent.
+            completer.completeError(FirebaseOtpException(
+                'Could not send OTP. Please check your connection and try again.'));
+          }
+        },
+      );
+    } catch (e) {
+      if (!completer.isCompleted) {
+        completer.completeError(e is FirebaseOtpException
+            ? e
+            : FirebaseOtpException('Could not send OTP. Please try again.'));
+      }
+    }
 
     return completer.future.timeout(
-      const Duration(seconds: 70),
+      const Duration(seconds: 40),
       onTimeout: () => throw FirebaseOtpException(
           'OTP request timed out. Please check your internet and try again.'),
     );
@@ -91,17 +101,15 @@ class FirebasePhoneAuthService {
   Future<String> verifyCode(String smsCode) async {
     AuthDebug.log('FIREBASE', 'verifyCode (otp length=${smsCode.length})');
 
-    final PhoneAuthCredential credential = _autoCredential ??
-        (() {
-          if (_verificationId == null) {
-            throw FirebaseOtpException(
-                'OTP session expired. Please request a new OTP.');
-          }
-          return PhoneAuthProvider.credential(
-            verificationId: _verificationId!,
-            smsCode: smsCode,
-          );
-        })();
+    if (_verificationId == null) {
+      throw FirebaseOtpException(
+          'OTP is not sent yet or the session expired. Please wait for the OTP or resend it.');
+    }
+
+    final credential = PhoneAuthProvider.credential(
+      verificationId: _verificationId!,
+      smsCode: smsCode.trim(),
+    );
 
     try {
       final result = await _auth.signInWithCredential(credential);
@@ -109,8 +117,7 @@ class FirebasePhoneAuthService {
       if (user == null) {
         throw FirebaseOtpException('Verification failed. Please try again.');
       }
-      // Security: jis number pe OTP gaya, wahi number verify hona chahiye.
-      // (Auto-verified credential ya purana session kisi aur number ka na ho.)
+      // Security: the verified number must match the entered number.
       final expected = _phone == null ? null : AuthConfig.e164(_phone!);
       final verifiedPhone = user.phoneNumber;
       if (expected != null &&
@@ -129,14 +136,6 @@ class FirebasePhoneAuthService {
       }
       AuthDebug.log('FIREBASE',
           'signIn OK uid=${user.uid} phone=${user.phoneNumber} idToken=${idToken.substring(0, 8)}…(${idToken.length} chars)');
-      // ⚠️ SIRF TESTING (Postman) KE LIYE — release se pehle yeh block hata do.
-      // Poora idToken console me print hoga aur clipboard me copy ho jayega.
-      if (kDebugMode) {
-        debugPrint('[AUTH][FIREBASE] FULL_ID_TOKEN=$idToken');
-        await Clipboard.setData(ClipboardData(text: idToken));
-        AuthDebug.log('FIREBASE', 'idToken clipboard me copy ho gaya -> Postman me paste karo');
-      }
-      _autoCredential = null;
       return idToken;
     } on FirebaseAuthException catch (e) {
       AuthDebug.error('FIREBASE', 'signInWithCredential failed code=${e.code}', e.message);
@@ -144,19 +143,17 @@ class FirebasePhoneAuthService {
     }
   }
 
-  /// True jab tak ek OTP session (verificationId) active hai.
-  bool get hasActiveSession => _verificationId != null || _autoCredential != null;
+  /// True when an OTP send has completed and the typed code can be verified.
+  bool get hasActiveSession => _verificationId != null;
 
-  /// Naya number / naya flow shuru karne se pehle purana OTP state saaf karo.
+  /// Clear old OTP state before a new number / new flow.
   void reset() {
     _verificationId = null;
     _resendToken = null;
     _phone = null;
-    _autoCredential = null;
   }
 
-  /// Firebase session sirf OTP proof ke liye hai — app ka login backend JWT se
-  /// chalta hai, isliye Firebase user ko turant sign-out kar dete hain.
+  /// Firebase session is only for OTP proof — the app session is the backend JWT.
   Future<void> signOut() async {
     try {
       await _auth.signOut();
@@ -182,11 +179,11 @@ class FirebasePhoneAuthService {
       case 'app-not-authorized':
       case 'missing-client-identifier':
       case 'invalid-app-credential':
-        return 'App is not authorised for phone login (SHA-1/SHA-256 missing in Firebase). [${e.code}]';
+        return 'App is not authorised for phone login. Please update the app or contact support.';
       case 'operation-not-allowed':
-        return 'Phone sign-in is not enabled in Firebase Console.';
+        return 'Phone sign-in is not enabled right now. Please contact support.';
       default:
-        return e.message ?? 'OTP verification failed. [${e.code}]';
+        return e.message ?? 'OTP verification failed. Please try again.';
     }
   }
 }

@@ -72,6 +72,10 @@
 		<string>remote-notification</string>
 	</array>
 
+	<!-- App Store export compliance -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 	<!-- Location Permissions -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DigiNiwas needs your location to show verified properties and site visit locations near you.</string>
@@ -83,6 +87,8 @@
 	<string>DigiNiwas needs camera access to let you capture property photos, floor plans, and inspection documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>DigiNiwas needs photo library access to upload property images, floor plans, and verification documents.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>DigiNiwas needs permission to save property cards and brochures to your photo library.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>DigiNiwas needs microphone access for voice search queries and recording property video tours.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

@@ -378,10 +378,10 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
 
   Future<void> _heartbeatSync() async {
     try {
-      await Future.wait([
-        loadCredits(silent: true),
-        fetchNotifications(silent: true),
-      ]);
+      // Notifications are refreshed by NotificationService's single foreground
+      // poller, so the heartbeat only refreshes the wallet balance. Credit
+      // history is skipped here (it is loaded when a wallet screen opens).
+      await loadCredits(silent: true, includeHistory: false);
     } catch (_) {}
   }
 
@@ -689,7 +689,7 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
     _toast(msg, isError: true);
   }
 
-  Future<void> loadCredits({bool silent = false}) async {
+  Future<void> loadCredits({bool silent = false, bool includeHistory = true}) async {
     if (partnerId.value.isEmpty || isBypassSession.value) return;
     if (!silent) creditsLoading.value = true;
     try {
@@ -710,38 +710,41 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
             AppLogger.w('loadCredits getPartnerCredits error: $e');
           }
         }(),
-        () async {
-          try {
-            history = await _repo.getCreditsHistory(partnerId: partnerId.value);
-          } catch (e) {
-            AppLogger.w('loadCredits getCreditsHistory error: $e');
-          }
-        }(),
+        if (includeHistory)
+          () async {
+            try {
+              history = await _repo.getCreditsHistory(partnerId: partnerId.value);
+            } catch (e) {
+              AppLogger.w('loadCredits getCreditsHistory error: $e');
+            }
+          }(),
       ]);
 
-      final combined = <Map<String, dynamic>>[];
-      final Set<String> seenIds = {};
+      if (includeHistory) {
+        final combined = <Map<String, dynamic>>[];
+        final Set<String> seenIds = {};
 
-      for (final tx in history) {
-        final id = (tx['_id'] ?? tx['id'] ?? tx['transactionId'] ?? '').toString();
-        if (id.isNotEmpty && seenIds.add(id)) {
-          combined.add(tx);
+        for (final tx in history) {
+          final id = (tx['_id'] ?? tx['id'] ?? tx['transactionId'] ?? '').toString();
+          if (id.isNotEmpty && seenIds.add(id)) {
+            combined.add(tx);
+          }
         }
-      }
-      for (final tx in (snap?.recentTransactions ?? const [])) {
-        final id = (tx['_id'] ?? tx['id'] ?? tx['transactionId'] ?? '').toString();
-        if (id.isNotEmpty && seenIds.add(id)) {
-          combined.add(tx);
+        for (final tx in (snap?.recentTransactions ?? const [])) {
+          final id = (tx['_id'] ?? tx['id'] ?? tx['transactionId'] ?? '').toString();
+          if (id.isNotEmpty && seenIds.add(id)) {
+            combined.add(tx);
+          }
         }
+
+        combined.sort((a, b) {
+          final da = DateTime.tryParse(a['createdAt']?.toString() ?? '') ?? DateTime(0);
+          final db = DateTime.tryParse(b['createdAt']?.toString() ?? '') ?? DateTime(0);
+          return db.compareTo(da);
+        });
+
+        creditHistory.assignAll(combined);
       }
-
-      combined.sort((a, b) {
-        final da = DateTime.tryParse(a['createdAt']?.toString() ?? '') ?? DateTime(0);
-        final db = DateTime.tryParse(b['createdAt']?.toString() ?? '') ?? DateTime(0);
-        return db.compareTo(da);
-      });
-
-      creditHistory.assignAll(combined);
     } catch (e) {
       if (!silent) _handleError(e);
     } finally {
@@ -863,7 +866,17 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
     });
   }
 
-  Future<void> loadCreditSettings() async {
+  DateTime? _creditSettingsLoadedAt;
+  bool _creditSettingsLoading = false;
+
+  Future<void> loadCreditSettings({bool force = false}) async {
+    if (_creditSettingsLoading) return;
+    if (!force &&
+        _creditSettingsLoadedAt != null &&
+        DateTime.now().difference(_creditSettingsLoadedAt!) < const Duration(minutes: 10)) {
+      return;
+    }
+    _creditSettingsLoading = true;
     try {
       final results = await Future.wait([
         _repo.getCreditSettings(),
@@ -916,8 +929,11 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
           }
         }
       }
+      _creditSettingsLoadedAt = DateTime.now();
     } catch (e) {
       AppLogger.w('loadCreditSettings error: $e');
+    } finally {
+      _creditSettingsLoading = false;
     }
   }
 
@@ -966,8 +982,14 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
         amountInRupees: amountInRupees,
       );
 
+      final keyId = order.keyId.isNotEmpty ? order.keyId : ApiConstants.razorpayKeyId;
+      if (keyId.isEmpty) {
+        _toast('Payment is not configured right now. Please try again later.', isError: true);
+        return false;
+      }
+
       final result = await razorpay.openCheckout(
-        keyId: order.keyId.isNotEmpty ? order.keyId : ApiConstants.razorpayKeyId,
+        keyId: keyId,
         orderId: order.orderId,
         amountInPaise: order.amount,
         currency: order.currency,
@@ -1181,6 +1203,28 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
     }
     if (tab == 'unlocked') {
       return leads.where((l) => l.isUnlocked).toList();
+    }
+    if (tab == 'lead viewed' ||
+        tab == 'lead view' ||
+        tab == 'lead_viewed') {
+      return leads
+          .where(
+            (l) =>
+                l.status.toLowerCase().contains('view') ||
+                l.raw['status']?.toString().toLowerCase() == 'lead_viewed',
+          )
+          .toList();
+    }
+    if (tab == 'lead requested' ||
+        tab == 'lead_requested' ||
+        tab == 'requested') {
+      return leads
+          .where(
+            (l) =>
+                l.status.toLowerCase().contains('request') ||
+                l.raw['status']?.toString().toLowerCase() == 'lead_requested',
+          )
+          .toList();
     }
     if (tab == 'follow-up' || tab == 'follow up' || tab == 'follow-ups') {
       return leads

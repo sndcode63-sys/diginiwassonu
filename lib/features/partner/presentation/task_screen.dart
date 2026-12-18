@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../features/partner/controllers/partner_home_controller.dart';
@@ -46,22 +47,6 @@ class _TaskScreenState extends State<TaskScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF8),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'partner_task_add_property_fab',
-        onPressed: () => Get.toNamed(AppRoutes.agentAddProperty),
-        backgroundColor: _darkGreen,
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
-        icon: const Icon(Icons.add_rounded, color: Colors.white),
-        label: Text(
-          '+ Add Property',
-          style: TextStyle(
-            fontSize: 12.5.sp,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-      ),
       body: Obx(() {
         final unassigned = c.unassignedProperties;
         final pendingVisits = c.partnerUpcomingVisitsCount;
@@ -95,7 +80,7 @@ class _TaskScreenState extends State<TaskScreen> {
           color: _darkGreen,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 100.h),
+            padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

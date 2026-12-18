@@ -2,8 +2,10 @@ import '../../../core/config/app_config.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/app_logger.dart';
 import 'buyer_home_controller.dart';
@@ -46,11 +48,30 @@ class PropertyDetailsController extends GetxController {
   final Rxn<PropertySnapshotData> snapshot = Rxn<PropertySnapshotData>();
   final RxBool isSnapshotLoading = false.obs;
 
+  bool get isViewOnlyMode {
+    final args = Get.arguments;
+    if (args is Map) {
+      final role = args['role']?.toString().toLowerCase().trim() ?? '';
+      if (args['viewOnly'] == true ||
+          args['isSellerView'] == true ||
+          args['isPartnerView'] == true ||
+          args['isPartner'] == true ||
+          role == 'seller' ||
+          role == 'partner' ||
+          role == 'agent') {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void onInit() {
     super.onInit();
     _initializePropertyData();
-    fetchSimilarProperties();
+    if (!isViewOnlyMode) {
+      fetchSimilarProperties();
+    }
   }
 
   /// GET /api/v1/property-reviews/property/:propertyId
@@ -131,22 +152,51 @@ class PropertyDetailsController extends GetxController {
     }
   }
 
+  String _extrasLoadedId = '';
+
   void _applyPropertyModel(PropertyModel model) {
     propertyModel.value = model;
     property.assignAll(model.toJson());
     AppLogger.i('Loaded property model: ${model.title} (${model.id})');
     isLoading.value = false;
-    _recordRecentlyViewed();
-    fetchSnapshot();
-    if (model.id.isNotEmpty) {
-      fetchReviews(model.id);
+
+    if (!isViewOnlyMode) {
+      // Snapshot, reviews and recently-viewed must run once per property.
+      // _applyPropertyModel is called first with the passed-in data and again
+      // after the fresh details arrive; without this guard every API was
+      // called twice.
+      final extrasId = model.id.isNotEmpty ? model.id : model.propertyCode;
+      if (extrasId.isNotEmpty && extrasId != _extrasLoadedId) {
+        _extrasLoadedId = extrasId;
+        _recordRecentlyViewed();
+        fetchSnapshot();
+        if (model.id.isNotEmpty) {
+          fetchReviews(model.id);
+          _trackPropertyViewEvent(model.id);
+        }
+      }
+
+      // Sync favorite state from BuyerHomeController
+      if (Get.isRegistered<BuyerHomeController>()) {
+        final bhc = Get.find<BuyerHomeController>();
+        isFavorite.value = bhc.isPropertySaved(model.id) ||
+            bhc.isPropertySaved(model.propertyCode) ||
+            bhc.isPropertySaved(model.formattedCode);
+      }
     }
-    // Sync favorite state from BuyerHomeController
-    if (Get.isRegistered<BuyerHomeController>()) {
-      final bhc = Get.find<BuyerHomeController>();
-      isFavorite.value = bhc.isPropertySaved(model.id) ||
-          bhc.isPropertySaved(model.propertyCode) ||
-          bhc.isPropertySaved(model.formattedCode);
+  }
+
+  Future<void> _trackPropertyViewEvent(String propertyId) async {
+    final cleanId = propertyId.trim();
+    if (!RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(cleanId)) return;
+    try {
+      final role = (await StorageService.instance.role ?? '').trim().toLowerCase();
+      if (role != 'buyer') return;
+      final token = await SecureStorageService.instance.getAccessToken();
+      if (token == null || token.trim().isEmpty) return;
+      await ApiService.instance.post(ApiConstants.propertyViewEvents(cleanId));
+    } catch (_) {
+      // Non-critical analytics event; ignore failures silently.
     }
   }
 

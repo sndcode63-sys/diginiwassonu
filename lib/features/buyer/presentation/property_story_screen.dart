@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/widgets/app_image.dart';
 import '../controllers/buyer_home_controller.dart';
 import '../models/property_model_story.dart';
 import 'explore_map_screen.dart' show ExproleName;
@@ -446,14 +447,14 @@ class _PropertyStoryScreenState extends State<PropertyStoryScreen>
         return SizedBox.expand(child: _gradientBg(s));
       case _SlideType.image:
         return SizedBox.expand(
-          child: Image.network(
-            sl.url,
+          child: ImageCase(
+            url: sl.url,
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => _gradientBg(s),
-            loadingBuilder: (c, child, p) => p == null
-                ? child
-                : const Center(
-                child: CircularProgressIndicator(color: _neon, strokeWidth: 2.5)),
+            backgroundColor: const Color(0xFF0B1B2E),
+            iconColor: _neon,
+            fallbackIcon: Icons.villa_rounded,
           ),
         );
       case _SlideType.video:
@@ -485,8 +486,13 @@ class _PropertyStoryScreenState extends State<PropertyStoryScreen>
       decoration: const BoxDecoration(shape: BoxShape.circle, color: _neon),
       child: ClipOval(
         child: s.images.isNotEmpty
-            ? Image.network(s.images.first,
-            fit: BoxFit.cover, errorBuilder: (_, __, ___) => _gradientBg(s, iconSize: 18))
+            ? ImageCase(
+                url: s.images.first,
+                width: 32.w,
+                height: 32.w,
+                fit: BoxFit.cover,
+                fallbackIcon: Icons.home_work_rounded,
+              )
             : _gradientBg(s, iconSize: 18),
       ),
     );

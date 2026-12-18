@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -167,7 +168,29 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
     _controller.loadPromotionFeatures();
     _controller.loadIncomingSellerRequests(silent: true);
     _controller.loadMyPromotions(silent: true);
-    _controller.loadCredits(silent: true);
+    _controller.loadCredits(silent: true, includeHistory: false);
+  }
+
+  /// Only reload the data used by the selected tab instead of firing every
+  /// promotion API on each tab switch.
+  void _refreshDataForTab(int index) {
+    switch (index) {
+      case 0:
+        _controller.loadPropertyPlans();
+        _controller.loadCredits(silent: true, includeHistory: false);
+        break;
+      case 1:
+        _controller.loadProfilePlans();
+        _controller.loadPromotionFeatures();
+        _controller.loadCredits(silent: true, includeHistory: false);
+        break;
+      case 2:
+        _controller.loadIncomingSellerRequests(silent: true);
+        break;
+      case 3:
+        _controller.loadMyPromotions(silent: true);
+        break;
+    }
   }
 
   @override
@@ -194,7 +217,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
     );
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
-        _refreshAllPromotionData();
+        _refreshDataForTab(_tabController.index);
       }
     });
 
@@ -750,11 +773,12 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
               width: 70.w,
               height: 66.w,
               child: imgUrl.isNotEmpty
-                  ? Image.network(
-                imgUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _propertyImagePlaceholder(),
-              )
+                  ? ImageCase(
+                      url: imgUrl,
+                      width: 70.w,
+                      height: 66.w,
+                      fit: BoxFit.cover,
+                    )
                   : _propertyImagePlaceholder(),
             ),
           ),
@@ -1768,7 +1792,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                         radius: 26.r,
                         backgroundColor: Colors.white24,
                         backgroundImage: profilePic.isNotEmpty
-                            ? NetworkImage(profilePic)
+                            ? CachedNetworkImageProvider(profilePic)
                             : null,
                         child: profilePic.isEmpty
                             ? Text(
@@ -2514,7 +2538,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
   // ===========================================================================
   Widget _buildMyCampaignsTab() {
     return Obx(() {
-      final list = _controller.myPromotions;
+      final list =
+          _controller.myPromotions.where((p) => !p.isExpired).toList();
       if (_controller.myPromotionsLoading.value && list.isEmpty) {
         return const Center(child: CircularProgressIndicator(color: _teal));
       }
@@ -2545,7 +2570,12 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
         );
       }
       return ListView.separated(
-        padding: EdgeInsets.all(16.w),
+        padding: EdgeInsets.fromLTRB(
+          16.w,
+          16.h,
+          16.w,
+          MediaQuery.of(context).padding.bottom + 20.h,
+        ),
         itemCount: list.length,
         separatorBuilder: (_, __) => SizedBox(height: 12.h),
         itemBuilder: (_, idx) => _buildCampaignCard(list[idx]),
@@ -2620,7 +2650,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                         .partnerProfilePic.value.isNotEmpty &&
                         _controller.partnerProfilePic.value
                             .startsWith('http')
-                        ? NetworkImage(_controller.partnerProfilePic.value)
+                        ? CachedNetworkImageProvider(_controller.partnerProfilePic.value)
                         : null,
                     child: _controller.partnerProfilePic.value.isEmpty
                         ? Text(
@@ -2720,23 +2750,29 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Icon(Icons.verified_user_rounded,
-                                size: 15.sp, color: _teal),
-                            SizedBox(width: 4.w),
-                            Text(
-                              item.displayTitle,
-                              style: GoogleFonts.poppins(
-                                fontSize: 11.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: _navy,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.verified_user_rounded,
+                                  size: 15.sp, color: _teal),
+                              SizedBox(width: 4.w),
+                              Expanded(
+                                child: Text(
+                                  item.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11.5.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: _navy,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        SizedBox(width: 8.w),
                         Container(
                           padding: EdgeInsets.symmetric(
                               horizontal: 7.w, vertical: 2.h),
@@ -3219,7 +3255,13 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                         height: 45.w,
                         child: prop.imageUrl != null &&
                             prop.imageUrl!.isNotEmpty
-                            ? Image.network(prop.imageUrl!, fit: BoxFit.cover)
+                            ? ImageCase(
+                                url: prop.imageUrl,
+                                width: 45.w,
+                                height: 45.w,
+                                fit: BoxFit.cover,
+                                fallbackIcon: Icons.apartment_rounded,
+                              )
                             : const Icon(Icons.apartment_rounded),
                       ),
                     ),

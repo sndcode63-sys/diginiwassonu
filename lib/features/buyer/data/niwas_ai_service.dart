@@ -10,11 +10,34 @@ class NiwasAiService {
   static final NiwasAiService instance = NiwasAiService._internal();
   static String get baseUrl => AppConfig.niwasAiBaseUrl;
 
+  /// Primary AI server first, then the main API host. Both are valid base
+  /// URLs that already include any required path prefix.
   List<String> get _candidateBaseUrls => [
-        AppConfig.niwasAiBaseUrl,
+        AppConfig.niwasAiBaseUrl.trim(),
         ApiConstants.baseUrl,
-        'https://api.diginiwas.com',
-      ].where((u) => u.trim().isNotEmpty).toSet().toList();
+      ].where((u) => u.isNotEmpty).toSet().toList();
+
+  /// One reusable client per base URL. Creating a new Dio for every call was
+  /// slow and left sockets open.
+  final Map<String, Dio> _clients = {};
+
+  Dio _clientFor(String base) {
+    return _clients.putIfAbsent(
+      base,
+      () => Dio(
+        BaseOptions(
+          baseUrl: base,
+          connectTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 25),
+          sendTimeout: const Duration(seconds: 4),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        ),
+      ),
+    );
+  }
 
   /// POST /v1/chat
   /// Sends a message and receives the assistant's reply along with property cards and sources
@@ -49,25 +72,16 @@ class NiwasAiService {
 
     for (final base in _candidateBaseUrls) {
       final fullUrl = '$base/v1/chat';
-      debugPrint('🤖 [Niwas AI Request] POST $fullUrl');
-      debugPrint('📤 [Payload] $payload');
+      if (kDebugMode) {
+        debugPrint('🤖 [Niwas AI Request] POST $fullUrl');
+        debugPrint('📤 [Payload] $payload');
+      }
 
       try {
-        final dioClient = Dio(
-          BaseOptions(
-            baseUrl: base,
-            connectTimeout: const Duration(seconds: 12),
-            receiveTimeout: const Duration(seconds: 30),
-            sendTimeout: const Duration(seconds: 12),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-          ),
-        );
-
-        final response = await dioClient.post('/v1/chat', data: payload);
-        debugPrint('📥 [Niwas AI Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        final response = await _clientFor(base).post('/v1/chat', data: payload);
+        if (kDebugMode) {
+          debugPrint('📥 [Niwas AI Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        }
 
         final data = response.data;
         if (data is Map<String, dynamic>) {
@@ -77,16 +91,16 @@ class NiwasAiService {
           List<AiPropertyCard> propertyCards = [];
           if (data['properties'] is List) {
             propertyCards = (data['properties'] as List)
-                .whereType<Map<String, dynamic>>()
-                .map((p) => AiPropertyCard.fromJson(p))
+                .whereType<Map>()
+                .map((p) => AiPropertyCard.fromJson(Map<String, dynamic>.from(p)))
                 .toList();
           }
 
           List<AiSource> sources = [];
           if (data['sources'] is List) {
             sources = (data['sources'] as List)
-                .whereType<Map<String, dynamic>>()
-                .map((s) => AiSource.fromJson(s))
+                .whereType<Map>()
+                .map((s) => AiSource.fromJson(Map<String, dynamic>.from(s)))
                 .toList();
           }
 
@@ -100,12 +114,14 @@ class NiwasAiService {
           };
         }
       } on DioException catch (e) {
-        debugPrint('❌ [Niwas AI DioError ${e.response?.statusCode ?? 0}] $fullUrl -> ${e.message}');
-        if (e.response?.data != null) {
-          debugPrint('❌ [Niwas AI Error Body] ${e.response?.data}');
+        if (kDebugMode) {
+          debugPrint('❌ [Niwas AI DioError ${e.response?.statusCode ?? 0}] $fullUrl -> ${e.message}');
+          if (e.response?.data != null) {
+            debugPrint('❌ [Niwas AI Error Body] ${e.response?.data}');
+          }
         }
       } catch (e) {
-        debugPrint('❌ [Niwas AI Error] $fullUrl -> $e');
+        if (kDebugMode) debugPrint('❌ [Niwas AI Error] $fullUrl -> $e');
       }
     }
 
@@ -124,26 +140,27 @@ class NiwasAiService {
 
     for (final base in _candidateBaseUrls) {
       final fullUrl = '$base/v1/sessions/${sessionId.trim()}/history';
-      debugPrint('🤖 [Niwas AI History Request] GET $fullUrl');
+      if (kDebugMode) debugPrint('🤖 [Niwas AI History Request] GET $fullUrl');
       try {
-        final dioClient = Dio(
-          BaseOptions(
-            baseUrl: base,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 15),
-          ),
-        );
-        final response = await dioClient.get('/v1/sessions/${sessionId.trim()}/history');
-        debugPrint('📥 [Niwas AI History Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        final response = await _clientFor(base).get('/v1/sessions/${sessionId.trim()}/history');
+        if (kDebugMode) {
+          debugPrint('📥 [Niwas AI History Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        }
 
         if (response.data is List) {
-          return List<Map<String, dynamic>>.from(response.data);
+          return (response.data as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
         if (response.data is Map && response.data['messages'] is List) {
-          return List<Map<String, dynamic>>.from(response.data['messages']);
+          return (response.data['messages'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
       } catch (e) {
-        debugPrint('❌ [Niwas AI History Error] $fullUrl -> $e');
+        if (kDebugMode) debugPrint('❌ [Niwas AI History Error] $fullUrl -> $e');
       }
     }
     return [];
@@ -155,19 +172,13 @@ class NiwasAiService {
 
     for (final base in _candidateBaseUrls) {
       final fullUrl = '$base/v1/sessions/${sessionId.trim()}';
-      debugPrint('🤖 [Niwas AI Delete Request] DELETE $fullUrl');
+      if (kDebugMode) debugPrint('🤖 [Niwas AI Delete Request] DELETE $fullUrl');
       try {
-        final dioClient = Dio(
-          BaseOptions(
-            baseUrl: base,
-            connectTimeout: const Duration(seconds: 8),
-          ),
-        );
-        await dioClient.delete('/v1/sessions/${sessionId.trim()}');
-        debugPrint('📥 [Niwas AI Delete Response] $fullUrl -> Deleted successfully');
+        await _clientFor(base).delete('/v1/sessions/${sessionId.trim()}');
+        if (kDebugMode) debugPrint('📥 [Niwas AI Delete Response] $fullUrl -> Deleted successfully');
         return true;
       } catch (e) {
-        debugPrint('❌ [Niwas AI Delete Error] $fullUrl -> $e');
+        if (kDebugMode) debugPrint('❌ [Niwas AI Delete Error] $fullUrl -> $e');
       }
     }
     return false;
@@ -179,22 +190,20 @@ class NiwasAiService {
 
     for (final base in _candidateBaseUrls) {
       final fullUrl = '$base/v1/properties/${propertyId.trim()}/snapshot';
-      debugPrint('🤖 [Niwas AI Snapshot Request] GET $fullUrl');
+      if (kDebugMode) debugPrint('🤖 [Niwas AI Snapshot Request] GET $fullUrl');
       try {
-        final dioClient = Dio(
-          BaseOptions(
-            baseUrl: base,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 15),
-          ),
-        );
-        final response = await dioClient.get('/v1/properties/${propertyId.trim()}/snapshot');
-        debugPrint('📥 [Niwas AI Snapshot Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        final response = await _clientFor(base).get('/v1/properties/${propertyId.trim()}/snapshot');
+        if (kDebugMode) {
+          debugPrint('📥 [Niwas AI Snapshot Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        }
         if (response.data is Map<String, dynamic>) {
-          return PropertySnapshotData.fromJson(response.data);
+          return PropertySnapshotData.fromJson(Map<String, dynamic>.from(response.data as Map));
+        }
+        if (response.data is Map) {
+          return PropertySnapshotData.fromJson(Map<String, dynamic>.from(response.data as Map));
         }
       } catch (e) {
-        debugPrint('❌ [Niwas AI Snapshot Error] $fullUrl -> $e');
+        if (kDebugMode) debugPrint('❌ [Niwas AI Snapshot Error] $fullUrl -> $e');
       }
     }
     return null;
@@ -205,9 +214,10 @@ class NiwasAiService {
     for (final base in _candidateBaseUrls) {
       final fullUrl = '$base/health';
       try {
-        final dioClient = Dio(BaseOptions(baseUrl: base, connectTimeout: const Duration(seconds: 5)));
-        final response = await dioClient.get('/health');
-        debugPrint('📥 [Niwas AI Health Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        final response = await _clientFor(base).get('/health');
+        if (kDebugMode) {
+          debugPrint('📥 [Niwas AI Health Response ${response.statusCode}] $fullUrl -> ${response.data}');
+        }
         if (response.data != null && response.data['status'] == 'ok') {
           return true;
         }

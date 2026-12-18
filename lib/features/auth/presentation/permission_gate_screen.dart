@@ -26,12 +26,7 @@ class AppPermissionHelper {
   }
 
   static Future<void> navigateWithPermissionGate(String targetRoute) async {
-    final ok = await areRequiredPermissionsGranted();
-    if (ok) {
-      Get.offAllNamed(targetRoute);
-    } else {
-      Get.offAll(() => PermissionGateScreen(targetRoute: targetRoute));
-    }
+    Get.offAllNamed(targetRoute);
   }
 }
 

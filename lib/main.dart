@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
@@ -15,15 +17,24 @@ class AppHttpOverrides extends HttpOverrides {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  HttpOverrides.global = AppHttpOverrides();
+  // Accept self-signed certificates in debug builds only.
+  if (kDebugMode) {
+    HttpOverrides.global = AppHttpOverrides();
+  }
   AppLogger.i('🚀 App started');
 
-  // Initialize Push Notifications (Firebase, channels, sound, foreground/background handlers)
-  try {
-    await NotificationService.instance.initialize();
-  } catch (e, stack) {
-    AppLogger.e('Failed to initialize NotificationService in main()', e, stack);
-  }
-
+  // Draw the first frame immediately. Push notification setup (Firebase,
+  // permission dialogs, FCM token) runs right after so it never blocks
+  // app cold start.
   runApp(const MyApp());
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(() async {
+      try {
+        await NotificationService.instance.initialize();
+      } catch (e, stack) {
+        AppLogger.e('Failed to initialize NotificationService in main()', e, stack);
+      }
+    }());
+  });
 }

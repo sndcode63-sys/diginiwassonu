@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -13,6 +14,8 @@ import '../../../core/config/app_config.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
+import '../../../core/widgets/app_image.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
@@ -59,6 +62,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   final PageController _bannerController = PageController();
   int _bannerCurrentIndex = 0;
   Timer? _bannerTimer;
+  final Set<int> _visitedTabs = {0};
 
   String _selectedWeekFilter = 'This Week';
   int? _selectedChartDayIndex;
@@ -133,7 +137,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         _handleDoubleBackToExit(context);
       },
       child: Scaffold(
-        extendBody: true,
+        extendBody: false,
         backgroundColor: const Color(0xFFF6FAF8),
         body: Column(
           children: [
@@ -188,7 +192,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                     ImageProvider? imageProvider;
                     if (pic.isNotEmpty) {
                       if (pic.startsWith('http')) {
-                        imageProvider = NetworkImage(pic);
+                        imageProvider = CachedNetworkImageProvider(pic);
                       } else {
                         imageProvider = FileImage(File(pic));
                       }
@@ -365,14 +369,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildCurrentTabContent() {
+    _visitedTabs.add(_currentIndex);
     return IndexedStack(
       index: _currentIndex,
       children: [
         _buildHomeTab(),
-        const AgentLeadsScreen(),
-        const AgentPropertiesScreen(),
-        const TaskScreen(),
-        const AgentProfileScreen(),
+        _visitedTabs.contains(1) ? const AgentLeadsScreen() : const SizedBox.shrink(),
+        _visitedTabs.contains(2) ? const AgentPropertiesScreen() : const SizedBox.shrink(),
+        _visitedTabs.contains(3) ? const TaskScreen() : const SizedBox.shrink(),
+        _visitedTabs.contains(4) ? const AgentProfileScreen() : const SizedBox.shrink(),
       ],
     );
   }
@@ -380,7 +385,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   Widget _buildHomeSkeleton() {
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 80.h),
+      padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, AppLayout.tabShellBottom(context)),
       child: ShimmerGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,7 +455,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         color: _primaryTeal,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 96.h),
+          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.tabShellBottom(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -516,7 +521,6 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               // SOCIAL MEDIA CONNECT CARD
               _buildFollowUsSection(),
 
-              SizedBox(height: 95.h),
             ],
           ),
         ),
@@ -1053,9 +1057,11 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
       final siteVisits = c.partnerScheduledVisitsCount > 0
           ? c.partnerScheduledVisitsCount
           : c.visits.length;
-      final followUps =
-          c.leads.where((l) => l.status.toLowerCase().contains('follow')).length;
-      final activeCampaigns = c.boostedPropertiesCount;
+      final localUnlocked = c.leads.where((l) => l.isUnlocked).length;
+      final unlockedLeads =
+          (dash != null && dash.unlocked > 0) ? dash.unlocked : localUnlocked;
+      final activeCampaigns =
+          c.myPromotions.where((p) => !p.isExpired).length;
 
       final items = [
         (
@@ -1079,14 +1085,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
           onTap: () => setState(() => _currentIndex = 3),
         ),
         (
-          icon: Icons.phone_in_talk_rounded,
+          icon: Icons.lock_open_rounded,
           color: const Color(0xFFD97706),
           background: const Color(0xFFFEF3C7),
-          value: '$followUps',
-          label: 'Follow Up',
+          value: '$unlockedLeads',
+          label: 'Unlocked Leads',
           colors: SellerStatPalettes.palette3,
           phase: 0.50,
-          onTap: () => setState(() => _currentIndex = 1),
+          onTap: () {
+            c.leadsTab.value = 'Unlocked';
+            setState(() => _currentIndex = 1);
+            c.loadTabOnDemand(1);
+          },
         ),
         (
           icon: Icons.rocket_launch_rounded,
@@ -2351,22 +2361,14 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(14.r),
-                                child: Image.network(
-                                  imgUrl.isNotEmpty
+                                child: ImageCase(
+                                  url: imgUrl.isNotEmpty
                                       ? imgUrl
                                       : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=600&auto=format&fit=crop',
                                   height: 110.h,
                                   width: double.infinity,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    height: 110.h,
-                                    color: _softGreen,
-                                    child: Icon(
-                                      Icons.apartment_rounded,
-                                      color: _primaryTeal,
-                                      size: 36.sp,
-                                    ),
-                                  ),
+                                  fallbackIcon: Icons.apartment_rounded,
                                 ),
                               ),
                               Positioned(
@@ -2645,7 +2647,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
-            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 7.h),
+            padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 7.h),
             decoration: BoxDecoration(
               color: isSelected
                   ? _primaryTeal.withValues(alpha: 0.10)
@@ -2661,13 +2663,16 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                   size: 22.sp,
                 ),
                 SizedBox(height: 2.h),
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: _t(
-                    9.5,
-                    isSelected ? FontWeight.w800 : FontWeight.w600,
-                    isSelected ? _primaryTeal : PartnerColors.textTertiary,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: _t(
+                      9.5,
+                      isSelected ? FontWeight.w800 : FontWeight.w600,
+                      isSelected ? _primaryTeal : PartnerColors.textTertiary,
+                    ),
                   ),
                 ),
               ],

@@ -128,10 +128,12 @@ class VisitStatusData {
     approvedBy = json['approvedBy'] != null
         ? VisitApprovedBy.fromJson(json['approvedBy'])
         : null;
-    if (json['history'] != null) {
+    if (json['history'] is List) {
       history = <VisitHistory>[];
-      for (var v in (json['history'] as List)) {
-        history!.add(VisitHistory.fromJson(v));
+      for (final v in (json['history'] as List)) {
+        if (v is Map) {
+          history!.add(VisitHistory.fromJson(Map<String, dynamic>.from(v)));
+        }
       }
     }
     createdAt = json['createdAt'];

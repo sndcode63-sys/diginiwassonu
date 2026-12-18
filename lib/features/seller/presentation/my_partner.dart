@@ -10,6 +10,7 @@ import 'seller_notifications_screen.dart';
 
 import '../models/seller_home_feed_model.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -66,7 +67,7 @@ class MyPartnerScreen extends StatelessWidget {
             color: AppColors.primary,
             onRefresh: () => controller.loadSellerHome(silent: true),
             child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
               padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +126,11 @@ class MyPartnerScreen extends StatelessWidget {
 
                     _buildNeedHelpCard(context),
                   ],
-                  SizedBox(height: 110.h),
+                  SizedBox(
+                    height: onNavigateTab != null
+                        ? AppLayout.tabNavClearance
+                        : AppLayout.pageBottom,
+                  ),
                 ],
               ),
             ),
@@ -799,9 +804,30 @@ class MyPartnerScreen extends StatelessWidget {
   Widget _buildAllPartnersSection(BuildContext context, SellerController controller) {
     final byPartner = <String, List<SellerPropertyBrief>>{};
     for (final p in controller.properties) {
-      final id = p.partnerId;
-      if (id == null || id.isEmpty) continue;
-      byPartner.putIfAbsent(id, () => []).add(p);
+      final pid = p.partnerId?.trim() ?? '';
+      final pName = p.partnerName?.trim() ?? '';
+      final pPhone = p.partnerPhone?.trim() ?? '';
+      final key = pid.isNotEmpty
+          ? pid
+          : (pName.isNotEmpty && pName != 'DigiNiwas Partner'
+              ? pName
+              : pPhone);
+      if (key.isEmpty) continue;
+      byPartner.putIfAbsent(key, () => []).add(p);
+    }
+    if (byPartner.isEmpty && controller.progressProperty.value != null) {
+      final p = controller.progressProperty.value!;
+      final pid = p.partnerId?.trim() ?? '';
+      final pName = p.partnerName?.trim() ?? '';
+      final pPhone = p.partnerPhone?.trim() ?? '';
+      final key = pid.isNotEmpty
+          ? pid
+          : (pName.isNotEmpty && pName != 'DigiNiwas Partner'
+              ? pName
+              : pPhone);
+      if (key.isNotEmpty) {
+        byPartner[key] = [p];
+      }
     }
     if (byPartner.isEmpty) return const SizedBox.shrink();
 

@@ -27,57 +27,61 @@ class SellerController extends GetxController with WidgetsBindingObserver {
   SellerController({SellerRepository? repository})
       : _repository = repository ?? SellerRepository();
 
-  Timer? _autoSyncTimer;
-
   @override
   void onInit() {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
-    _startAutoSyncTimer();
 
-    loadSellerHome();
-    fetchNotifications();
-    loadSellerAvatar();
-    fetchSellerLocation();
+    // Run seller data loads only when a seller session exists. Creating this
+    // controller on public screens (registration, etc.) must not trigger API
+    // calls or a location prompt before login.
+    Future.microtask(() async {
+      String role = '';
+      String? sellerMongoId;
+      try {
+        role = ((await StorageService.instance.role) ?? '').trim().toLowerCase();
+        sellerMongoId = await SecureStorageService.instance.getSellerMongoId();
+      } catch (_) {}
+      if (role.isNotEmpty && role != 'seller') return;
+      if (sellerMongoId == null || sellerMongoId.isEmpty) return;
 
-    // Subscribe to seller FCM topics + register device with backend
-    StorageService.instance.userId.then((uid) {
-      NotificationService.instance.syncRoleTopics(
-        role: 'seller',
-        userId: uid,
-      );
-      // ✅ Register FCM device token with backend
-      NotificationService.instance.registerDeviceAfterLogin();
+      loadSellerHome();
+      fetchNotifications();
+      loadSellerAvatar();
+      fetchSellerLocation();
+
+      // Subscribe to seller FCM topics + register device with backend
+      StorageService.instance.userId.then((uid) {
+        NotificationService.instance.syncRoleTopics(
+          role: 'seller',
+          userId: uid,
+        );
+        // ✅ Register FCM device token with backend
+        NotificationService.instance.registerDeviceAfterLogin();
+      });
     });
   }
 
   @override
   void onClose() {
-    _autoSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.onClose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && sellerId.value.isNotEmpty) {
       syncSilently();
     }
   }
 
-  /// Periodic background sync every 25 seconds keeping seller dashboard live
-  void _startAutoSyncTimer() {
-    _autoSyncTimer?.cancel();
-    _autoSyncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      syncSilently();
-    });
-  }
-
-  /// Silent background sync without showing full-screen spinners or disrupting user
+  /// Silent refresh on app resume / explicit refresh. Uses a single
+  /// loadSellerHome call (it already refreshes notifications in enrichment)
+  /// instead of a separate polling timer, saving battery and data.
   Future<void> syncSilently() async {
+    if (sellerId.value.isEmpty) return;
     try {
       await loadSellerHome(silent: true);
-      await fetchNotifications(silent: true);
       await loadLocalDraft();
     } catch (e) {
       debugPrint('⚠️ SellerController silent sync notice: $e');
@@ -253,6 +257,55 @@ class SellerController extends GetxController with WidgetsBindingObserver {
       debugPrint('⚠️ Seller Insights fetch notice: $e');
     } finally {
       if (seq == _insightsRequestSeq) isInsightsLoading.value = false;
+    }
+  }
+
+  final RxList<Map<String, dynamic>> sellerOffers = <Map<String, dynamic>>[].obs;
+  final RxBool isOffersLoading = false.obs;
+  final RxString offersError = ''.obs;
+  final RxnString updatingOfferId = RxnString();
+
+  Future<void> loadSellerOffers({String? period, bool silent = false}) async {
+    final p = period ?? insightsPeriod.value;
+    if (!silent) isOffersLoading.value = true;
+    offersError.value = '';
+    try {
+      final list = await _repository.getSellerOffers(period: p);
+      sellerOffers.assignAll(list);
+    } catch (e) {
+      offersError.value = 'Could not load offers right now.';
+      debugPrint('⚠️ Seller Offers fetch notice: $e');
+    } finally {
+      isOffersLoading.value = false;
+    }
+  }
+
+  Future<bool> respondToOffer(String offerId, String status) async {
+    if (offerId.isEmpty) return false;
+    updatingOfferId.value = offerId;
+    try {
+      final updated = await _repository.updateOfferStatus(offerId, status: status);
+      final idx = sellerOffers.indexWhere((o) => o['_id']?.toString() == offerId);
+      if (idx >= 0) {
+        if (updated.isNotEmpty) {
+          sellerOffers[idx] = updated;
+        } else {
+          final copy = Map<String, dynamic>.from(sellerOffers[idx]);
+          copy['status'] = status;
+          sellerOffers[idx] = copy;
+        }
+        sellerOffers.refresh();
+      }
+      await Future.wait([
+        loadSellerInsights(period: insightsPeriod.value, silent: true),
+        loadSellerOffers(period: insightsPeriod.value, silent: true),
+      ]);
+      return true;
+    } catch (e) {
+      offersError.value = e.toString();
+      return false;
+    } finally {
+      updatingOfferId.value = null;
     }
   }
 

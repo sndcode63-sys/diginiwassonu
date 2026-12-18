@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import '../controllers/buyer_home_controller.dart';
 import '../models/explore_property.dart';
+import '../models/property_model.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/network/api_service.dart';
 import '../../../core/constants/api_constants.dart';
@@ -17,6 +18,7 @@ import '../../../core/services/location_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
+import '../../../core/widgets/app_image.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class BuyerMapItem {
@@ -389,18 +391,29 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
 
         final priceStr = _priceLabel(raw['price'] ?? raw['rent']);
 
-        String? imgUrl;
-        final media = raw['media'] ?? raw['images'] ?? raw['photos'] ?? raw['gallery'];
-        if (media is List && media.isNotEmpty) {
-          final first = media.first;
-          if (first is Map) {
-            imgUrl = (first['secure_url'] ?? first['url'] ?? first['imageUrl'] ?? first['image'] ?? first['path'])?.toString();
-          } else if (first is String) {
-            imgUrl = first;
+        final parsedModel = PropertyModel.fromDynamic(raw);
+        String? imgUrl = parsedModel.primaryImageUrl.isNotEmpty
+            ? parsedModel.primaryImageUrl
+            : null;
+        if (imgUrl == null || imgUrl.isEmpty) {
+          final dynamic rawMedia = raw['media'];
+          final dynamic mediaList = rawMedia is Map
+              ? (rawMedia['images'] ?? rawMedia['photos'] ?? rawMedia['gallery'])
+              : (rawMedia ?? raw['images'] ?? raw['photos'] ?? raw['gallery']);
+          if (mediaList is List && mediaList.isNotEmpty) {
+            final first = mediaList.first;
+            if (first is Map) {
+              imgUrl = (first['secure_url'] ?? first['url'] ?? first['imageUrl'] ?? first['image'] ?? first['path'])?.toString();
+            } else if (first is String) {
+              imgUrl = first;
+            }
           }
         }
         if (imgUrl == null || imgUrl.isEmpty) {
           imgUrl = (raw['image'] ?? raw['imageUrl'] ?? raw['coverImage'] ?? raw['thumbnail'])?.toString();
+        }
+        if (imgUrl != null) {
+          imgUrl = ImageCase.sanitizeUrl(imgUrl);
         }
 
         final rawMap = Map<String, dynamic>.from(raw);
@@ -426,15 +439,21 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
   }
 
   Future<void> _initializeDataAndMarkers() async {
-    setState(() => _isLoading = true);
-
     final List<BuyerMapItem> items = [];
-    final Set<String> seenIds = {};
+    final Map<String, int> seenIndexById = {};
 
     void addItem(BuyerMapItem item) {
-      if (!seenIds.contains(item.id)) {
-        seenIds.add(item.id);
+      final existingIdx = seenIndexById[item.id];
+      if (existingIdx == null) {
+        seenIndexById[item.id] = items.length;
         items.add(item);
+      } else {
+        final existing = items[existingIdx];
+        final existingNoImg = existing.imageUrl == null || existing.imageUrl!.isEmpty;
+        final newHasImg = item.imageUrl != null && item.imageUrl!.isNotEmpty;
+        if (existingNoImg && newHasImg) {
+          items[existingIdx] = item;
+        }
       }
     }
 
@@ -446,7 +465,7 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
       _processExploreData(args['explore'] as ExploreNearbyData, addItem);
     }
 
-    // 2. BuyerHomeController state
+    // 2. BuyerHomeController state (instant in-memory properties)
     if (Get.isRegistered<BuyerHomeController>()) {
       final ctrl = Get.find<BuyerHomeController>();
 
@@ -456,26 +475,50 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
       }
 
       final feed = ctrl.homeFeed.value;
-      if (feed?.recommendedProperties != null) {
+      if (feed != null) {
         int i = 0;
-        for (final p in feed!.recommendedProperties!) {
+        for (final p in feed.recommendedProperties ?? const []) {
           final item = _itemFromFeedProperty(p, 'Verified Property', 'Property', 'prop', i++);
           if (item != null) addItem(item);
         }
-      }
-      if (feed?.boostedProperties != null) {
-        int i = 0;
-        for (final p in feed!.boostedProperties!) {
+        for (final p in feed.boostedProperties ?? const []) {
           final item = _itemFromFeedProperty(p, 'Featured Property', 'Featured', 'boosted', i++);
+          if (item != null) addItem(item);
+        }
+        for (final p in feed.newListings ?? const []) {
+          final item = _itemFromFeedProperty(p, 'New Listing', 'Property', 'new', i++);
+          if (item != null) addItem(item);
+        }
+        for (final p in feed.popularNearLocation ?? const []) {
+          final item = _itemFromFeedProperty(p, 'Popular Property', 'Property', 'pop', i++);
+          if (item != null) addItem(item);
+        }
+        for (final p in feed.niwasAiSuggestedProperties ?? const []) {
+          final item = _itemFromFeedProperty(p, 'AI Suggested', 'Property', 'ai', i++);
           if (item != null) addItem(item);
         }
       }
     }
 
-    // 3. ALWAYS load every property from the database (merged, duplicates skipped)
+    // Show cached / home properties IMMEDIATELY without waiting for network or GPS
+    if (items.isNotEmpty) {
+      _allItems = List<BuyerMapItem>.from(items);
+      if (_userLocation == null) {
+        _currentCenter = LatLng(items.first.latitude, items.first.longitude);
+      }
+      _filterPropertiesByLocation(center: _currentCenter);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      unawaited(_rebuildMarkers());
+    } else if (mounted) {
+      setState(() => _isLoading = true);
+    }
+
+    // 3. Refresh all properties from database in background (and enrich images)
     await _loadAllPropertiesFromApi(addItem);
 
-    _allItems = items;
+    _allItems = List<BuyerMapItem>.from(items);
 
     // 4. User's location: prioritize live GPS / stored coordinates so user's current location is shown
     LatLng? userLocation = _userLocation;
@@ -1561,13 +1604,12 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(12.r),
               child: hasImage
-                  ? Image.network(
-                item.imageUrl!,
-                width: 86.w,
-                height: 86.w,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _buildFallbackIcon(item),
-              )
+                  ? ImageCase(
+                      url: item.imageUrl,
+                      width: 86.w,
+                      height: 86.w,
+                      fit: BoxFit.cover,
+                    )
                   : _buildFallbackIcon(item),
             ),
             SizedBox(width: 12.w),
@@ -1781,17 +1823,11 @@ class _BuyerMapScreenState extends State<BuyerMapScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10.r),
                     child: hasImage
-                        ? Image.network(
-                            item.imageUrl!,
+                        ? ImageCase(
+                            url: item.imageUrl,
                             width: 72.w,
                             height: 76.h,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 72.w,
-                              height: 76.h,
-                              color: const Color(0xFFE8F3EF),
-                              child: Icon(Icons.home_work_rounded, color: const Color(0xFF0A5C4A), size: 24.sp),
-                            ),
                           )
                         : Container(
                             width: 72.w,

@@ -20,9 +20,11 @@ class _SellerChangePasswordScreenState extends State<SellerChangePasswordScreen>
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  final SellerController _controller = Get.isRegistered<SellerController>()
-      ? Get.find<SellerController>()
-      : Get.put(SellerController());
+  final SellerController _controller = Get.isRegistered<SellerController>(tag: 'sellerHome')
+      ? Get.find<SellerController>(tag: 'sellerHome')
+      : (Get.isRegistered<SellerController>()
+          ? Get.find<SellerController>()
+          : Get.put(SellerController()));
 
   bool _obscureCurrent = true;
   bool _obscureNew = true;

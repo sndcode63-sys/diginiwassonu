@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/animation_utils.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -50,7 +51,7 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
     super.initState();
     _homeController = Get.isRegistered<BuyerHomeController>()
         ? Get.find<BuyerHomeController>()
-        : Get.put(BuyerHomeController());
+        : Get.put(BuyerHomeController(), permanent: true);
     _loadRecentlyViewed();
   }
 
@@ -288,7 +289,7 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
                     physics: const AlwaysScrollableScrollPhysics(
                       parent: ClampingScrollPhysics(),
                     ),
-                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 28.h),
+                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
                     itemCount: displayList.length,
                     itemBuilder: (context, index) {
                       final item = displayList[index];
@@ -564,13 +565,9 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
                   top: 10.h,
                   right: 10.w,
                   child: Obx(() {
-                    final isSaved = _homeController.savedPropertiesList.any((s) {
-                      final sData = (s is Map && s['propertySnapshot'] != null)
-                          ? s['propertySnapshot']
-                          : (s is Map && s['property'] != null ? s['property'] : s);
-                      final sId = sData['propertyId']?.toString() ?? sData['_id']?.toString() ?? '';
-                      return sId == propertyId;
-                    });
+                    final isSaved = _homeController.isPropertySaved(propertyId) ||
+                        (model.propertyCode.isNotEmpty &&
+                            _homeController.isPropertySaved(model.propertyCode));
 
                     return GestureDetector(
                       onTap: () async {
@@ -659,16 +656,21 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
                   const Divider(height: 1, thickness: 0.8, color: Color(0xFFF1F5F9)),
                   SizedBox(height: 10.h),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      if (bhk.isNotEmpty) ...[
-                        _buildFeaturePill(Icons.bed_outlined, '$bhk BHK'),
-                        SizedBox(width: 8.w),
-                      ],
-                      if (sqft.isNotEmpty) ...[
-                        _buildFeaturePill(Icons.square_foot_rounded, '$sqft sq.ft'),
-                        SizedBox(width: 8.w),
-                      ],
-                      const Spacer(),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8.w,
+                          runSpacing: 6.h,
+                          children: [
+                            if (bhk.isNotEmpty)
+                              _buildFeaturePill(Icons.bed_outlined, '$bhk BHK'),
+                            if (sqft.isNotEmpty)
+                              _buildFeaturePill(Icons.square_foot_rounded, '$sqft sq.ft'),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
                       Container(
                         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
                         decoration: BoxDecoration(

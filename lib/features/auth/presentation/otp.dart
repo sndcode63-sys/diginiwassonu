@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:diginiwas/features/auth/presentation/registration_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,6 +13,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_toast.dart'; // <-- Yeh AppToast wali file import hai
 import '../application/auth_controller.dart';
+import '../application/auth_state.dart';
 import 'permission_gate_screen.dart';
 
 /// What the "location required" dialog's button should trigger next.
@@ -57,9 +59,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   bool _isVerifying = false;
   bool _isResending = false;
 
+  /// True only after the OTP send request has returned success.
+  /// The user can enter the OTP only when this is true.
+  bool _otpReady = false;
+  StreamSubscription<AuthState>? _authStateSub;
+
   @override
   void initState() {
     super.initState();
+    _otpReady = _authController.state.value.status == AuthStatus.otpSent;
+    _authStateSub = _authController.state.listen((s) {
+      if (!mounted) return;
+      if (s.status == AuthStatus.otpSent && !_otpReady) {
+        setState(() => _otpReady = true);
+      } else if (s.status == AuthStatus.error) {
+        // Refresh so the send error message can be shown while waiting.
+        setState(() {});
+      }
+    });
     _startTimer();
   }
 
@@ -77,6 +94,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   @override
   void dispose() {
+    _authStateSub?.cancel();
     _timer?.cancel();
     _pinController.dispose();
     _pinFocusNode.dispose();
@@ -103,15 +121,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   /// [otpOverride] lets pinput's onCompleted hand us the code directly —
   /// avoids any race where _pinController.text hasn't repainted yet.
   Future<void> _verifyOtp([String? otpOverride]) async {
-    print('🟢 _verifyOtp() called');
+    if (_isVerifying) return;
 
-    if (_isVerifying) {
-      print('🟡 _verifyOtp() aborted: already verifying');
+    if (!_otpReady) {
+      AppToast.error(context, 'OTP is still being sent. Please wait for the OTP.');
       return;
     }
 
     final otp = (otpOverride ?? _pinController.text).trim();
-    print('🟢 otp entered: "$otp" (length ${otp.length})');
     if (otp.length != 6) {
       AppToast.error(context, 'Please enter the complete 6-digit OTP.');
       return;
@@ -123,7 +140,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       setState(() => _isVerifying = true);
 
       final success = await _authController.verifyOtp(otp);
-      print('🟢 verifyOtp() controller call returned $success');
 
       if (!mounted) return;
       setState(() => _isVerifying = false);
@@ -156,10 +172,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         dashboardRouteForRole(widget.role),
       );
     } catch (e, st) {
-      // Anything thrown in here was previously vanishing silently (no
-      // toast, no console line) — surface it loudly instead.
-      print('🔴 _verifyOtp() threw: $e');
-      print(st);
+      // Log only in debug builds, never the OTP itself.
+      if (kDebugMode) debugPrint('🔴 _verifyOtp() threw: $e\n$st');
       if (mounted) {
         setState(() => _isVerifying = false);
         AppToast.error(context, 'Something went wrong: $e');
@@ -280,7 +294,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   // focus movement, backspace, paste and SMS autofill.
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: 360.w),
-                    child: _buildPinput(),
+                    child: _otpReady
+                        ? _buildPinput()
+                        : _buildSendingOtpState(),
                   ),
                   SizedBox(height: 10.h),
 
@@ -331,7 +347,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       label: 'Verify OTP',
                       icon: Icons.arrow_forward_rounded,
                       isLoading: _isVerifying,
-                      onPressed: _isVerifying ? null : () => _verifyOtp(),
+                      onPressed: (_isVerifying || !_otpReady)
+                          ? null
+                          : () => _verifyOtp(),
                     ),
                   ),
                   SizedBox(height: 24.h),
@@ -451,6 +469,47 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   : isServiceOff
                   ? 'Turn On Location'
                   : 'Allow Location',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shown while the OTP send request has not returned success yet.
+  /// OTP input stays locked until the send response arrives.
+  Widget _buildSendingOtpState() {
+    final error = _authController.state.value.errorMessage;
+    final hasError = _authController.state.value.status == AuthStatus.error;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: 18.h, horizontal: 16.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F5),
+        borderRadius: BorderRadius.circular(14.r),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!hasError)
+            SizedBox(
+              width: 22.w,
+              height: 22.w,
+              child: const CircularProgressIndicator(strokeWidth: 2.4),
+            )
+          else
+            Icon(Icons.error_outline_rounded, color: Colors.red.shade600, size: 24.sp),
+          SizedBox(height: 10.h),
+          Text(
+            hasError
+                ? (error ?? 'Could not send OTP. Please tap Resend OTP.')
+                : 'Sending OTP to +91 ${widget.phoneNumber}...\nPlease wait, OTP boxes will unlock after it is sent.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5.sp,
+              fontWeight: FontWeight.w500,
+              color: hasError ? Colors.red.shade700 : AppColors.textSecondary,
+              height: 1.4,
             ),
           ),
         ],

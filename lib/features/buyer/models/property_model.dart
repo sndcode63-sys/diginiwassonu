@@ -166,13 +166,26 @@ class PropertyModel {
       if (map['property'] is Map) {
         snap = mergeMaps(snap, Map<String, dynamic>.from(map['property'] as Map));
       }
+      if (map['propertyId'] is Map) {
+        snap = mergeMaps(snap, Map<String, dynamic>.from(map['propertyId'] as Map));
+      }
       if ((snap['_id'] == null || snap['_id'].toString().isEmpty) && rootId != null) {
         snap['_id'] = rootId;
       }
       return PropertyModel.fromJson(snap);
     }
     if (map['property'] is Map) {
-      final prop = mergeMaps(map, Map<String, dynamic>.from(map['property'] as Map));
+      var prop = mergeMaps(map, Map<String, dynamic>.from(map['property'] as Map));
+      if (map['propertyId'] is Map) {
+        prop = mergeMaps(prop, Map<String, dynamic>.from(map['propertyId'] as Map));
+      }
+      if ((prop['_id'] == null || prop['_id'].toString().isEmpty) && rootId != null) {
+        prop['_id'] = rootId;
+      }
+      return PropertyModel.fromJson(prop);
+    }
+    if (map['propertyId'] is Map) {
+      final prop = mergeMaps(map, Map<String, dynamic>.from(map['propertyId'] as Map));
       if ((prop['_id'] == null || prop['_id'].toString().isEmpty) && rootId != null) {
         prop['_id'] = rootId;
       }
@@ -229,17 +242,17 @@ class PropertyModel {
     final locString = json['location'] is String
         ? json['location'].toString().trim()
         : '';
-    final address = _firstNonEmptyString(json, ['address', 'fullAddress', 'locationName'])
+    final address = _firstNonEmptyString(json, ['address', 'fullAddress', 'locationName', 'propertyLocation', 'locationText', 'place'])
         .isNotEmpty
-        ? _firstNonEmptyString(json, ['address', 'fullAddress', 'locationName'])
-        : (locMap != null && _firstNonEmptyString(locMap, ['address', 'fullAddress', 'locationName']).isNotEmpty
-            ? _firstNonEmptyString(locMap, ['address', 'fullAddress', 'locationName'])
+        ? _firstNonEmptyString(json, ['address', 'fullAddress', 'locationName', 'propertyLocation', 'locationText', 'place'])
+        : (locMap != null && _firstNonEmptyString(locMap, ['address', 'fullAddress', 'locationName', 'place']).isNotEmpty
+            ? _firstNonEmptyString(locMap, ['address', 'fullAddress', 'locationName', 'place'])
             : locString);
-    final locality = _firstNonEmptyString(json, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood'])
+    final locality = _firstNonEmptyString(json, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood', 'colony'])
         .isNotEmpty
-        ? _firstNonEmptyString(json, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood'])
+        ? _firstNonEmptyString(json, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood', 'colony'])
         : (locMap != null
-            ? _firstNonEmptyString(locMap, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood'])
+            ? _firstNonEmptyString(locMap, ['locality', 'subLocality', 'area', 'sector', 'neighbourhood', 'colony'])
             : '');
     final city = _firstNonEmptyString(json, ['city', 'town', 'district']).isNotEmpty
         ? _firstNonEmptyString(json, ['city', 'town', 'district'])

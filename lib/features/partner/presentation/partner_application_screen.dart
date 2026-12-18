@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/auth_config.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_dotted_border.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -951,7 +952,7 @@ class _PartnerApplicationScreenState extends State<PartnerApplicationScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 24.h),
+                  padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, AppLayout.pageBottom),
                   child: switch (step) {
                     0 => _buildStep1BasicAndKyc(),
                     1 => _buildStep2VerifyEmail(),

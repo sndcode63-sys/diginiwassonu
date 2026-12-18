@@ -14,6 +14,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/services/account_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_dotted_border.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -271,7 +272,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             onRefresh: _loadProfile,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.only(bottom: 120.h),
+              padding: EdgeInsets.only(bottom: AppLayout.tabNavClearance),
               child: Column(
                 children: [
                   _buildHeroAndProfileCard(),

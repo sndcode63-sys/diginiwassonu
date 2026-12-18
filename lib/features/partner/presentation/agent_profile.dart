@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -7,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../core/services/account_service.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/widgets/app_dotted_border.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -53,7 +55,7 @@ class AgentProfileScreen extends StatelessWidget {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(bottom: 100.h),
+          padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -780,7 +782,7 @@ class AgentProfileScreen extends StatelessWidget {
                       ImageProvider? img;
                       if (pic.isNotEmpty) {
                         if (pic.startsWith('http')) {
-                          img = NetworkImage(pic);
+                          img = CachedNetworkImageProvider(pic);
                         } else {
                           final f = File(pic);
                           if (f.existsSync()) {
@@ -982,7 +984,7 @@ class AgentProfileScreen extends StatelessWidget {
       ) async {
     final deleted = await DeleteAccountDialog.show(
       context,
-      roleName: 'Partner / Agent',
+      roleName: 'Partner',
       onConfirmDelete: (reason) async {
         await AccountService.instance.deleteAccount(reason: reason);
         await AccountService.instance.clearAllSessionData();

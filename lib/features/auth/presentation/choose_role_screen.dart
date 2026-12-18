@@ -309,7 +309,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen>
                               index: 2,
                               child: _buildRoleCard(
                                 roleKey: 'partner',
-                                title: 'Partner / Agent',
+                                title: 'Partner',
                                 subtitle:
                                 'Grow your real estate business with DigiNiwas',
                                 iconOrAsset: Icons.business_center_rounded,

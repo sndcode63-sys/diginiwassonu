@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
@@ -49,6 +50,7 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
   static const Color _darkGreen = Color(0xFF065F46);
 
   static const List<int> _navScreenIndex = [0, 1, 3, 4];
+  final Set<int> _visitedTabs = {0};
 
   @override
   void initState() {
@@ -57,12 +59,13 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
         ? (Get.arguments['tab'] as int)
         : 0;
     _currentIndex = initialTab;
+    _visitedTabs.add(initialTab);
     _controller = Get.isRegistered<SellerController>(tag: 'sellerHome')
         ? Get.find<SellerController>(tag: 'sellerHome')
         : Get.put(SellerController(), tag: 'sellerHome');
     _buyerHomeController = Get.isRegistered<BuyerHomeController>()
         ? Get.find<BuyerHomeController>()
-        : Get.put(BuyerHomeController());
+        : Get.put(BuyerHomeController(), permanent: true);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _controller.properties.isEmpty) {
@@ -99,9 +102,13 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
     super.dispose();
   }
 
-  void _goToTab(int index) => setState(() => _currentIndex = index);
+  void _goToTab(int index) {
+    _visitedTabs.add(index);
+    setState(() => _currentIndex = index);
+  }
 
   void _openPropertiesFiltered(String tabKey) {
+    _visitedTabs.add(1);
     setState(() => _currentIndex = 1);
     _propertiesTabRequest.value = null;
     _propertiesTabRequest.value = tabKey;
@@ -529,7 +536,8 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
                           onPressed: () {
                             Get.back();
                             if (brief != null) {
-                              Get.to(() => SellerPropertyDetailsScreen(property: brief));
+                              _openSellerPropertyDetails(
+                                  brief.raw ?? const {}, brief);
                             } else {
                               _openPropertiesFiltered('all');
                             }
@@ -605,12 +613,16 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _visitedTabs.add(_currentIndex);
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF8),
       extendBody: true,
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: [
+          for (var i = 0; i < _screens.length; i++)
+            _visitedTabs.contains(i) ? _screens[i] : const SizedBox.shrink(),
+        ],
       ),
       floatingActionButton: _currentIndex == 0
           ? FloatingActionButton(
@@ -644,8 +656,8 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
           ]);
         },
         child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(bottom: 105.h),
+          physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+          padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1248,6 +1260,25 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
     );
   }
 
+  void _openSellerPropertyDetails(Map p, SellerPropertyBrief? brief) {
+    final rawMap = (brief?.raw != null && brief!.raw!.isNotEmpty)
+        ? brief.raw!
+        : Map<String, dynamic>.from(p);
+    final id = (brief?.mongoId.isNotEmpty ?? false)
+        ? brief!.mongoId
+        : (rawMap['_id'] ?? rawMap['id'] ?? rawMap['propertyId'] ?? '').toString();
+    Get.toNamed(
+      AppRoutes.propertyDetails,
+      arguments: {
+        'viewOnly': true,
+        'isSellerView': true,
+        'role': 'seller',
+        'property': rawMap,
+        'propertyId': id,
+      },
+    );
+  }
+
   Widget _buildCompactPropertyCard(Map p) {
     final brief = _briefFor(p);
     final status = _statusOf(p, brief);
@@ -1284,7 +1315,7 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18.r),
-        onTap: () => _showPropertyPreviewSheet(p, brief, status, rawStatus),
+        onTap: () => _openSellerPropertyDetails(p, brief),
         child: Padding(
           padding: EdgeInsets.all(10.r),
           child: Row(

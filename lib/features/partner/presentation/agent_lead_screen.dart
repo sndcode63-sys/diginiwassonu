@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
@@ -126,14 +127,23 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
         final siteVisitsCount = (dash != null && dash.visitPlanned > 0)
             ? dash.visitPlanned
             : c.visits.length;
-        final followUpCount = dash?.followUp ?? 0;
+        final leadViewedCount = c.leads
+            .where((l) =>
+                l.status.toLowerCase().contains('view') ||
+                l.raw['status']?.toString().toLowerCase() == 'lead_viewed')
+            .length;
+        final leadRequestedCount = c.leads
+            .where((l) =>
+                l.status.toLowerCase().contains('request') ||
+                l.raw['status']?.toString().toLowerCase() == 'lead_requested')
+            .length;
 
         return RefreshIndicator(
           onRefresh: c.loadLeads,
           color: _darkGreen,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: 100.h),
+            padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -215,7 +225,9 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                             SizedBox(width: 8.w),
                             _filterTab(c, 'Unlocked', unlockedCount),
                             SizedBox(width: 8.w),
-                            _filterTab(c, 'Follow-ups', followUpCount),
+                            _filterTab(c, 'Lead Viewed', leadViewedCount),
+                            SizedBox(width: 8.w),
+                            _filterTab(c, 'Lead Requested', leadRequestedCount),
                           ],
                         ),
                       ),
@@ -428,10 +440,12 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
 
   Widget _filterTab(PartnerHomeController c, String tab, int count) {
     final selected = c.leadsTab.value.toLowerCase() == tab.toLowerCase() ||
-        (tab == 'Follow-ups' &&
-            c.leadsTab.value.toLowerCase().contains('follow'));
+        (tab == 'Lead Viewed' &&
+            c.leadsTab.value.toLowerCase().contains('view')) ||
+        (tab == 'Lead Requested' &&
+            c.leadsTab.value.toLowerCase().contains('request'));
     return GestureDetector(
-      onTap: () => c.leadsTab.value = tab == 'Follow-ups' ? 'Follow-up' : tab,
+      onTap: () => c.leadsTab.value = tab,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 7.h),
