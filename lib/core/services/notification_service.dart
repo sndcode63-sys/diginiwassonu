@@ -30,7 +30,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     AppLogger.i('Handling background FCM message: ${message.messageId}');
-    await NotificationService.showNotificationFromRemoteMessage(message);
+    // The background isolate is separate from the UI isolate. Local notifications
+    // must be initialized again here before they can be shown.
+    await NotificationService.ensureLocalNotificationsReady();
+    // On iOS the OS already displays messages that carry a notification payload.
+    if (!Platform.isIOS || message.notification == null) {
+      await NotificationService.showNotificationFromRemoteMessage(message);
+    }
   } catch (e, stack) {
     AppLogger.e('Background message handler failed', e, stack);
   }
@@ -207,7 +213,59 @@ class NotificationService with WidgetsBindingObserver {
       try {
         await androidImplementation.deleteNotificationChannel('diginiwas_housing_channel_v2');
       } catch (_) {}
+      await createAndroidChannel(androidImplementation);
+    }
+  }
+
+  static bool _localNotificationsReady = false;
+
+  /// Initializes local notifications and creates the Android channel.
+  /// Safe to call more than once and from the background isolate.
+  static Future<void> ensureLocalNotificationsReady() async {
+    if (_localNotificationsReady) return;
+    try {
+      const androidInitSettings =
+          AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInitSettings = DarwinInitializationSettings();
+      const initSettings = InitializationSettings(
+        android: androidInitSettings,
+        iOS: darwinInitSettings,
+      );
+      await _localNotifications.initialize(initSettings);
+      final androidImplementation = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (androidImplementation != null) {
+        await createAndroidChannel(androidImplementation);
+      }
+      _localNotificationsReady = true;
+    } catch (e) {
+      AppLogger.w('Local notification setup failed in background isolate: $e');
+    }
+  }
+
+  /// Creates the high importance channel. Falls back to a channel without the
+  /// custom sound if the sound resource is missing, so notifications still show.
+  static Future<void> createAndroidChannel(
+      AndroidFlutterLocalNotificationsPlugin androidImplementation) async {
+    try {
       await androidImplementation.createNotificationChannel(_androidChannel);
+    } catch (e) {
+      AppLogger.w('Custom sound channel failed, using default sound: $e');
+      try {
+        const fallbackChannel = AndroidNotificationChannel(
+          channelId,
+          channelName,
+          description: channelDescription,
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+          showBadge: true,
+        );
+        await androidImplementation.createNotificationChannel(fallbackChannel);
+      } catch (e2) {
+        AppLogger.w('Android notification channel creation failed: $e2');
+      }
     }
   }
 
