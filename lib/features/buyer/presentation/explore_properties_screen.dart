@@ -215,11 +215,13 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
     return double.tryParse(v?.toString() ?? '');
   }
 
-  List<Map<String, dynamic>> _filteredProperties() {
+  List<Map<String, dynamic>> _filteredProperties({bool enforceLocation = true}) {
     final q = _searchCtrl.text.trim().toLowerCase();
     final raw = _c.getAllKnownProperties();
 
     final list = raw.where((p) {
+      if (_propTitle(p).trim().isEmpty) return false;
+
       // Search query (includes title, locality, city, state, address, type)
       if (q.isNotEmpty) {
         final locMap = p['location'] is Map ? p['location'] as Map : null;
@@ -233,9 +235,9 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
       final type = _propType(p);
       final status = _propStatus(p);
 
-      // Strictly show properties for the active location (no far-away fallback)
-      // unless the user explicitly typed a search query (e.g. another city name).
-      if (q.isEmpty) {
+      // Strictly show properties for the active location unless falling back to active cities
+      // or when the user explicitly typed a search query (e.g. another city name).
+      if (enforceLocation && q.isEmpty) {
         final radiusLimit = _tab == _ExploreTab.nearYou ? 50.0 : 100.0;
         if (!_c.isItemInActiveLocation(p, maxRadiusKm: radiusLimit)) {
           return false;
@@ -428,13 +430,24 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
         top: false,
         bottom: true,
         child: Obx(() {
-          final props = _filteredProperties();
+          final strictProps = _filteredProperties();
+          final fallbackProps = (strictProps.isEmpty &&
+                  !_c.isAllCitiesMode.value &&
+                  _searchCtrl.text.trim().isEmpty)
+              ? _filteredProperties(enforceLocation: false)
+              : const <Map<String, dynamic>>[];
+          final isLocationFallback =
+              strictProps.isEmpty && fallbackProps.isNotEmpty;
+          final props = isLocationFallback ? fallbackProps : strictProps;
           return Stack(
             children: [
               if (_isMapMode)
                 _buildMapView(props)
               else
-                _buildListOrGridView(props),
+                _buildListOrGridView(
+                  props,
+                  isLocationFallback: isLocationFallback,
+                ),
 
               // Bottom Floating Pill Bar (List | Map | Sort)
               Positioned(
@@ -745,7 +758,151 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
     );
   }
 
-  Widget _buildListOrGridView(List<Map<String, dynamic>> props) {
+  Widget _buildExploreLocationFallbackBanner() {
+    final rawRequested = _c.fallbackRequestedCity.value.trim().isNotEmpty
+        ? _c.fallbackRequestedCity.value.trim()
+        : _c.userCurrentLocation.value.split(',').first.trim();
+    final cityLabel = (rawRequested.isNotEmpty &&
+            rawRequested != 'Fetching location...' &&
+            rawRequested.toLowerCase() != 'india' &&
+            rawRequested.toLowerCase() != 'all cities')
+        ? rawRequested
+        : 'this area';
+    final activeCities = _c.fallbackActiveCities;
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.r),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+                child: Icon(
+                  Icons.location_city_rounded,
+                  color: BuyerMorphicTheme.primaryGreen,
+                  size: 18.sp,
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'No properties in $cityLabel yet',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w700,
+                        color: BuyerMorphicTheme.ink,
+                      ),
+                    ),
+                    SizedBox(height: 2.h),
+                    Text(
+                      'Showing top listings from active cities below.',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8.w),
+              GestureDetector(
+                onTap: _openCityPicker,
+                child: Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: BuyerMorphicTheme.primaryGreen,
+                    borderRadius: BorderRadius.circular(18.r),
+                  ),
+                  child: Text(
+                    'Change',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.sp,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (activeCities.isNotEmpty) ...[
+            SizedBox(height: 10.h),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: Row(
+                children: [
+                  _exploreFallbackCityChip('All Cities'),
+                  ...activeCities.map((c) => Padding(
+                        padding: EdgeInsets.only(left: 8.w),
+                        child: _exploreFallbackCityChip(c),
+                      )),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _exploreFallbackCityChip(String city) {
+    return GestureDetector(
+      onTap: () async {
+        await _c.switchToLocationSelection(city);
+        _syncBackendFilters();
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18.r),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.location_on_outlined,
+              size: 13.sp,
+              color: BuyerMorphicTheme.primaryGreen,
+            ),
+            SizedBox(width: 4.w),
+            Text(
+              city,
+              style: GoogleFonts.poppins(
+                fontSize: 11.5.sp,
+                fontWeight: FontWeight.w600,
+                color: BuyerMorphicTheme.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListOrGridView(
+    List<Map<String, dynamic>> props, {
+    bool isLocationFallback = false,
+  }) {
     final useGrid = _tab != _ExploreTab.all && _tab != _ExploreTab.nearYou;
     return RefreshIndicator(
       color: BuyerMorphicTheme.primaryGreen,
@@ -760,6 +917,8 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
           SliverToBoxAdapter(child: _buildLocationFilterBar()),
           SliverToBoxAdapter(child: _buildCategoryTabs()),
           SliverToBoxAdapter(child: SizedBox(height: 12.h)),
+          if (isLocationFallback || _c.isShowingFallbackFeed.value)
+            SliverToBoxAdapter(child: _buildExploreLocationFallbackBanner()),
           if (props.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,

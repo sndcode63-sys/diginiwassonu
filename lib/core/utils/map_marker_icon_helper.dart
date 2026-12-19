@@ -19,17 +19,24 @@ class MapMarkerIconHelper {
     bool selected = false,
     double size = 96,
   }) {
-    final double effectiveSize = selected ? (size * 1.18) : size;
+    final double effectiveSize = selected ? (size * 1.15) : size;
     final key = '${effectiveSize.round()}_$selected';
 
     final cached = _cache[key];
     if (cached != null) return Future.value(cached);
 
     return _inFlight[key] ??= _buildIcon(effectiveSize, selected).then((icon) {
-      _cache[key] = icon;
+      if (icon != null) {
+        _cache[key] = icon;
+        _inFlight.remove(key);
+        return icon;
+      }
       _inFlight.remove(key);
-      return icon;
-    }).catchError((_) {
+      return BitmapDescriptor.defaultMarkerWithHue(
+        selected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
+      );
+    }).catchError((Object e) {
+      debugPrint('MapMarkerIconHelper error: $e');
       _inFlight.remove(key);
       return BitmapDescriptor.defaultMarkerWithHue(
         selected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
@@ -37,15 +44,13 @@ class MapMarkerIconHelper {
     });
   }
 
-  static Future<BitmapDescriptor> _buildIcon(
+  static Future<BitmapDescriptor?> _buildIcon(
     double targetSize,
     bool selected,
   ) async {
     final ui.Image? decoded = await _loadSvgAsImage(targetSize.round());
     if (decoded == null) {
-      return BitmapDescriptor.defaultMarkerWithHue(
-        selected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
-      );
+      return null;
     }
 
     final double aspect = decoded.width / decoded.height;
@@ -91,21 +96,28 @@ class MapMarkerIconHelper {
     finalImg.dispose();
 
     if (byteData == null) {
-      return BitmapDescriptor.defaultMarkerWithHue(
-        selected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
-      );
+      return null;
     }
-    return BitmapDescriptor.bytes(byteData.buffer.asUint8List());
+    // Render crisp ~90px bitmap at 2.4x pixel ratio (~36-40dp, matching standard map pins).
+    return BitmapDescriptor.bytes(
+      byteData.buffer.asUint8List(),
+      imagePixelRatio: 2.4,
+    );
   }
 
   static Future<ui.Image?> _loadSvgAsImage(int targetHeight) async {
     try {
       final svgText = await rootBundle.loadString(assetPath);
-      final match = RegExp(
-        r'data:image/[^;]+;base64,([A-Za-z0-9+/=\r\n]+)',
-      ).firstMatch(svgText);
-      if (match != null) {
-        final cleanBase64 = match.group(1)!.replaceAll(RegExp(r'\s+'), '');
+      final idx = svgText.indexOf('base64,');
+      if (idx != -1) {
+        final start = idx + 7;
+        final endQuote = svgText.indexOf('"', start);
+        final endSingle = svgText.indexOf("'", start);
+        var end = svgText.length;
+        if (endQuote != -1 && endQuote < end) end = endQuote;
+        if (endSingle != -1 && endSingle < end) end = endSingle;
+        final cleanBase64 =
+            svgText.substring(start, end).replaceAll(RegExp(r'\s+'), '');
         final Uint8List bytes = base64Decode(cleanBase64);
         final codec = await ui.instantiateImageCodec(
           bytes,
@@ -115,8 +127,8 @@ class MapMarkerIconHelper {
         codec.dispose();
         return frame.image;
       }
-    } catch (_) {
-      // Fallback to vector SVG rendering below
+    } catch (e) {
+      debugPrint('MapMarkerIconHelper base64 load failed: $e');
     }
 
     try {

@@ -585,6 +585,9 @@ class _HomeScreenState extends State<HomeScreen> {
       rx(() => controller.error.value != null
           ? _buildFeedErrorBanner()
           : const SizedBox.shrink()),
+      rx(() => controller.isShowingFallbackFeed.value
+          ? _buildLocationFallbackBanner(context)
+          : const SizedBox.shrink()),
       Padding(
           padding: EdgeInsets.only(top: 16.h), child: rx(_buildCategoryChips)),
       Padding(
@@ -830,6 +833,123 @@ class _HomeScreenState extends State<HomeScreen> {
         'json': p.toJson(),
       };
     }).toList();
+  }
+
+  Widget _buildLocationFallbackBanner(BuildContext context) {
+    final requestedCity = controller.fallbackRequestedCity.value.trim();
+    final cityLabel = requestedCity.isNotEmpty ? requestedCity : 'this area';
+    final activeCities = controller.fallbackActiveCities;
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 0),
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.r),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+                child: Icon(
+                  Icons.location_city_rounded,
+                  color: _green,
+                  size: 18.sp,
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'No properties in $cityLabel yet',
+                      style: _t(13, FontWeight.w700, const Color(0xFF0F172A)),
+                    ),
+                    SizedBox(height: 2.h),
+                    Text(
+                      'Showing top listings from active cities below.',
+                      style: _t(11, FontWeight.w500, const Color(0xFF475569)),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8.w),
+              GestureDetector(
+                onTap: () async {
+                  final city =
+                      await Get.to<String>(() => const SelectCityScreen());
+                  if (city != null) {
+                    await controller.switchToLocationSelection(city);
+                  }
+                },
+                child: Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: _green,
+                    borderRadius: BorderRadius.circular(18.r),
+                  ),
+                  child: Text(
+                    'Change',
+                    style: _t(11, FontWeight.w700, Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (activeCities.isNotEmpty) ...[
+            SizedBox(height: 10.h),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: Row(
+                children: [
+                  _fallbackCityChip('All Cities'),
+                  ...activeCities.map((c) => Padding(
+                        padding: EdgeInsets.only(left: 8.w),
+                        child: _fallbackCityChip(c),
+                      )),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _fallbackCityChip(String city) {
+    return GestureDetector(
+      onTap: () => controller.switchToLocationSelection(city),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18.r),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.location_on_outlined, size: 13.sp, color: _green),
+            SizedBox(width: 4.w),
+            Text(
+              city,
+              style: _t(11.5, FontWeight.w600, const Color(0xFF0F172A)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildFeedErrorBanner() {

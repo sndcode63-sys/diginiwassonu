@@ -50,6 +50,8 @@ class BuyerHomeController extends GetxController {
 
   // Data returned by each API endpoint. `Rxn<T>` = nullable reactive value.
   final Rxn<HomeFeedModel> homeFeed = Rxn<HomeFeedModel>();
+  final RxBool isShowingFallbackFeed = false.obs;
+  final RxString fallbackRequestedCity = ''.obs;
   final Rxn<BuerDashboardModel> dashboardHeader = Rxn<BuerDashboardModel>();
   final Rxn<ProperttCategoryFilter> categoryFilterData = Rxn<ProperttCategoryFilter>();
   final Rxn<ExploreNearbyData> exploreNearby = Rxn<ExploreNearbyData>();
@@ -337,6 +339,43 @@ class BuyerHomeController extends GetxController {
     sortDynamicListByDistance(list);
   }
 
+  bool _isFeedEmpty(HomeFeedModel feed) {
+    return (feed.recommendedProperties?.isEmpty ?? true) &&
+        (feed.newListings?.isEmpty ?? true) &&
+        (feed.boostedProperties?.isEmpty ?? true) &&
+        (feed.popularNearLocation?.isEmpty ?? true) &&
+        (feed.projects?.isEmpty ?? true);
+  }
+
+  List<String> get fallbackActiveCities {
+    final feed = homeFeed.value;
+    if (feed == null) return const [];
+    final cities = <String>{};
+    void addCity(String? raw) {
+      final c = raw?.trim() ?? '';
+      if (c.isNotEmpty && c.toLowerCase() != 'india') {
+        cities.add(c);
+      }
+    }
+
+    for (final p in feed.recommendedProperties ?? const []) {
+      addCity(p.city);
+    }
+    for (final p in feed.newListings ?? const []) {
+      addCity(p.city);
+    }
+    for (final p in feed.popularNearLocation ?? const []) {
+      addCity(p.city);
+    }
+    for (final p in feed.boostedProperties ?? const []) {
+      addCity(p.city);
+    }
+    for (final p in feed.projects ?? const []) {
+      addCity(p.location?.city);
+    }
+    return cities.take(6).toList();
+  }
+
   void _sortFeedByDistance(HomeFeedModel feed) {
     if (feed.recommendedProperties != null) filterAndSortByActiveLocation(feed.recommendedProperties!);
     if (feed.popularNearLocation != null) filterAndSortByActiveLocation(feed.popularNearLocation!, maxRadiusKm: 50.0);
@@ -488,12 +527,16 @@ class BuyerHomeController extends GetxController {
       }
 
       if (map != null) {
-        final id = (map['_id'] ?? map['id'] ?? map['propertyId'] ?? map['propertyCode'] ?? '').toString();
-        if (id.isNotEmpty && !seenIds.contains(id)) {
-          seenIds.add(id);
-          allProps.add(map);
-        } else if (id.isEmpty) {
-          allProps.add(map);
+        // Skip empty/ghost records that have no title/name (e.g., unwrapped saved wrappers or stubs)
+        final rawTitle = (map['title'] ?? map['name'] ?? map['propertyName'] ?? '').toString().trim();
+        if (rawTitle.isEmpty) return;
+
+        final id = (map['_id'] ?? map['id'] ?? map['propertyId'] ?? map['propertyCode'] ?? '').toString().trim();
+        if (id.isNotEmpty) {
+          if (!seenIds.contains(id)) {
+            seenIds.add(id);
+            allProps.add(map);
+          }
         }
       }
     }
@@ -531,9 +574,22 @@ class BuyerHomeController extends GetxController {
         addProp(p.toJson());
       }
     }
-    // 4. From saved
-    for (final p in savedPropertiesList) {
-      addProp(p);
+    // 4. From saved (unwrap nested property / propertySnapshot so wrapper docs never appear as blank cards)
+    for (final item in savedPropertiesList) {
+      if (item is Map) {
+        final nested = item['property'] is Map
+            ? Map<String, dynamic>.from(item['property'] as Map)
+            : (item['propertySnapshot'] is Map
+                ? Map<String, dynamic>.from(item['propertySnapshot'] as Map)
+                : Map<String, dynamic>.from(item));
+        final propId = (nested['_id'] ?? item['propertyId'] ?? nested['propertyId'] ?? '').toString().trim();
+        if (propId.isNotEmpty && (nested['_id']?.toString().trim().isEmpty ?? true)) {
+          nested['_id'] = propId;
+        }
+        addProp(nested);
+      } else {
+        addProp(item);
+      }
     }
     // 5. From active promoted & category filter results
     for (final item in activePromotedProperties) {
@@ -810,7 +866,7 @@ class BuyerHomeController extends GetxController {
       _gpsLocationResolved = false;
       userCurrentLocation.value = 'Fetching location...';
       await fetchUserLocation();
-    } else if (trimmed.isEmpty) {
+    } else if (trimmed.isEmpty || trimmed.toLowerCase() == 'all cities') {
       isManualCityMode.value = false;
       isAllCitiesMode.value = true;
       userCurrentLocation.value = 'All Cities';
@@ -876,24 +932,43 @@ class BuyerHomeController extends GetxController {
         city: city,
       );
 
-      _sortFeedByDistance(feed);
-      homeFeed.value = feed;
+      HomeFeedModel effectiveFeed = feed;
+      if (city != null && city.isNotEmpty && _isFeedEmpty(feed)) {
+        fallbackRequestedCity.value = city;
+        try {
+          final allFeed = await _homeRepository.getHomeFeed();
+          if (!_isFeedEmpty(allFeed)) {
+            effectiveFeed = allFeed;
+            isShowingFallbackFeed.value = true;
+          } else {
+            isShowingFallbackFeed.value = false;
+          }
+        } catch (_) {
+          isShowingFallbackFeed.value = false;
+        }
+      } else {
+        isShowingFallbackFeed.value = false;
+        fallbackRequestedCity.value = '';
+      }
+
+      _sortFeedByDistance(effectiveFeed);
+      homeFeed.value = effectiveFeed;
       isLoading.value = false;
 
       // Save to local cache for instant zero-shimmer render on reopen
       try {
-        await StorageService.instance.saveCachedHomeFeed(jsonEncode(feed.toJson()));
+        await StorageService.instance.saveCachedHomeFeed(jsonEncode(effectiveFeed.toJson()));
       } catch (_) {}
       if (!_gpsLocationResolved &&
           (userCurrentLocation.value == 'Fetching location...' || userCurrentLocation.value == 'India')) {
-        final loc = feed.location;
+        final loc = effectiveFeed.location;
         if (loc?.city != null && loc!.city!.isNotEmpty) {
           userCurrentLocation.value = loc.state?.isNotEmpty == true ? '${loc.city}, ${loc.state}' : loc.city!;
         }
       }
-      if (userCoordinates.value == null && feed.location?.latitude != null && feed.location?.longitude != null) {
-        final dLat = (feed.location!.latitude as num).toDouble();
-        final dLng = (feed.location!.longitude as num).toDouble();
+      if (userCoordinates.value == null && effectiveFeed.location?.latitude != null && effectiveFeed.location?.longitude != null) {
+        final dLat = (effectiveFeed.location!.latitude as num).toDouble();
+        final dLng = (effectiveFeed.location!.longitude as num).toDouble();
         if (dLat != 0.0 && dLng != 0.0) {
           userCoordinates.value = LatLng(dLat, dLng);
         }

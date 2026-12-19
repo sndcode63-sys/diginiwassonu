@@ -92,7 +92,7 @@ class _ViewAllScreenState extends State<ViewAllScreen> {
     });
     try {
       var result = await _repository.fetchProperties(widget.section!);
-      if (result.isEmpty) {
+      if (result.isEmpty && widget.section != ViewAllSection.recommended) {
         if (widget.type == ViewAllType.popularArea && widget.areaItems.isNotEmpty) {
           result = List<Map<String, dynamic>>.from(widget.areaItems);
         } else if (widget.type == ViewAllType.property && widget.propertyItems.isNotEmpty) {
@@ -118,7 +118,9 @@ class _ViewAllScreenState extends State<ViewAllScreen> {
         });
         return;
       }
-      if (widget.type == ViewAllType.property && widget.propertyItems.isNotEmpty) {
+      if (widget.section != ViewAllSection.recommended &&
+          widget.type == ViewAllType.property &&
+          widget.propertyItems.isNotEmpty) {
         setState(() {
           _fetchedItems = widget.propertyItems;
           _isLoading = false;
