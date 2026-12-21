@@ -508,36 +508,80 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Positioned(
+              left: 16.w,
               right: 16.w,
-              bottom: AppLayout.tabShellBottom(context) + 10.h,
+              bottom: MediaQuery.of(context).padding.bottom + 96.h,
               child: Obx(() {
                 final count = controller.comparePropertyIds.length;
-                if (count < 2) return const SizedBox.shrink();
-                return ElevatedButton.icon(
-                  onPressed: () {
-                    final items = controller.getSelectedCompareProperties();
-                    if (items.length < 2) {
-                      AppToast.showInfo(
-                          'Select at least 2 properties to compare.');
-                      return;
-                    }
-                    Get.to(() =>
-                        ComparePropertiesScreen(comparedProperties: items));
-                  },
-                  icon: Icon(Icons.compare_arrows_rounded, size: 17.sp),
-                  label: Text(
-                    'Compare ($count)',
-                    style: _t(12.5, FontWeight.w700, Colors.white),
+                if (count == 0) return const SizedBox.shrink();
+                return Container(
+                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18.r),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        blurRadius: 22,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                    border: Border.all(color: _green.withValues(alpha: 0.25)),
                   ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _green,
-                    foregroundColor: Colors.white,
-                    elevation: 8,
-                    padding:
-                    EdgeInsets.symmetric(horizontal: 16.w, vertical: 11.h),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26.r),
-                    ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(6.w),
+                        decoration: BoxDecoration(
+                          color: _green.withValues(alpha: 0.10),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.balance_rounded, color: _green, size: 16.sp),
+                      ),
+                      SizedBox(width: 8.w),
+                      Text(
+                        '$count Selected',
+                        style: _t(12.5, FontWeight.w700, _ink),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => controller.comparePropertyIds.clear(),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.symmetric(horizontal: 8.w),
+                          minimumSize: const Size(0, 32),
+                        ),
+                        child: Text(
+                          'Clear',
+                          style: _t(11.5, FontWeight.w600, _muted),
+                        ),
+                      ),
+                      SizedBox(width: 4.w),
+                      ElevatedButton(
+                        onPressed: count >= 2
+                            ? () {
+                                final items = controller.getSelectedCompareProperties();
+                                if (items.length < 2) {
+                                  AppToast.showInfo('Select at least 2 properties to compare.');
+                                  return;
+                                }
+                                Get.to(() => ComparePropertiesScreen(comparedProperties: items));
+                              }
+                            : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _green,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: const Color(0xFF94A3B8),
+                          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 9.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: Text(
+                          'Compare',
+                          style: _t(12.5, FontWeight.w700, Colors.white),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }),
