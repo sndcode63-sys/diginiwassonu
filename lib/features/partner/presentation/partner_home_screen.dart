@@ -1053,7 +1053,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   Widget _buildTopPriorityScheduleSection() {
     return Obx(() {
       final dash = c.leadsDashboard.value;
-      final todayLeads = dash?.todayLeads ?? dash?.totalLeads ?? c.leads.length;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final localTodayLeads = c.leads
+          .where((l) => l.createdAt != null && _isSameDay(l.createdAt!.toLocal(), today))
+          .length;
+      final apiTodayLeads = dash != null
+          ? (asInt(dash.raw['todayLeads']) ?? asInt(dash.raw['today']))
+          : null;
+      final todayLeads = apiTodayLeads ?? localTodayLeads;
       final siteVisits = c.partnerScheduledVisitsCount > 0
           ? c.partnerScheduledVisitsCount
           : c.visits.length;
@@ -1223,9 +1231,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   Widget _buildPerformanceActivitySection(BuildContext context) {
     return Obx(() {
       final dash = c.leadsDashboard.value;
-      final totalLeads = dash?.totalLeads ?? c.leads.length;
-      final contacted =
-          dash?.unlocked ?? c.leads.where((l) => l.isUnlocked).length;
+      final apiTotal = dash?.totalLeads ?? 0;
+      final totalLeads = apiTotal > c.leads.length ? apiTotal : c.leads.length;
+      final availableLocal = c.leads.where((l) => !l.isUnlocked).length;
+      final availableCount = (dash != null && dash.available > 0)
+          ? dash.available
+          : availableLocal;
+      final leadViewedCount = c.leads
+          .where((l) =>
+              l.status.toLowerCase().contains('view') ||
+              l.raw['status']?.toString().toLowerCase() == 'lead_viewed')
+          .length;
+      final contacted = leadViewedCount;
       final siteVisits = c.partnerCompletedVisitsCount > 0
           ? c.partnerCompletedVisitsCount
           : c.visits.length;
@@ -1375,33 +1392,41 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
             children: [
               Expanded(
                 child: _animatedMetricCard(
-                  title: 'Leads Given',
-                  value: '$totalLeads',
+                  title: 'Available Leads',
+                  value: '$availableCount',
                   trend: leadsTrend,
                   trendColor: leadsTrendColor,
-                  icon: Icons.person_rounded,
+                  icon: Icons.person_search_rounded,
                   iconColor: const Color(0xFF2457A6),
                   iconBg: const Color(0xFFD6E4F8),
                   chartHeights: leadsHeights,
                   borderColors: SellerStatPalettes.palette1,
                   phaseOffset: 0.0,
-                  onTap: () => setState(() => _currentIndex = 1),
+                  onTap: () {
+                    c.leadsTab.value = 'Available';
+                    setState(() => _currentIndex = 1);
+                    c.loadTabOnDemand(1);
+                  },
                 ),
               ),
               SizedBox(width: 10.w),
               Expanded(
                 child: _animatedMetricCard(
-                  title: 'Leads Contacted',
-                  value: '$contacted',
+                  title: 'Lead Viewed',
+                  value: '$leadViewedCount',
                   trend: contactedTrend,
                   trendColor: contactedTrendColor,
-                  icon: Icons.phone_in_talk_rounded,
+                  icon: Icons.visibility_rounded,
                   iconColor: const Color(0xFF5B57C9),
                   iconBg: const Color(0xFFE8E6FA),
                   chartHeights: contactedHeights,
                   borderColors: SellerStatPalettes.palette2,
                   phaseOffset: 0.25,
-                  onTap: () => setState(() => _currentIndex = 1),
+                  onTap: () {
+                    c.leadsTab.value = 'Lead Viewed';
+                    setState(() => _currentIndex = 1);
+                    c.loadTabOnDemand(1);
+                  },
                 ),
               ),
             ],
@@ -1925,14 +1950,31 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
         final statusLower = v.status.toLowerCase();
         final isCompleted = statusLower.contains('complet');
+        final isCancelled = statusLower.contains('cancel');
         final isConfirmed = statusLower.contains('confirm') ||
             statusLower.contains('schedul') ||
             statusLower.contains('accept');
-        final dotColor = isCompleted
-            ? const Color(0xFF129B6C)
-            : (isConfirmed
-                ? const Color(0xFF3B7DD8)
-                : const Color(0xFFD9961F));
+        final statusBg = isCompleted
+            ? const Color(0xFFE6F5EE)
+            : isCancelled
+                ? const Color(0xFFFEE2E2)
+                : isConfirmed
+                    ? const Color(0xFFE9F0FB)
+                    : const Color(0xFFFEF3C7);
+        final statusFg = isCompleted
+            ? const Color(0xFF0A5C4A)
+            : isCancelled
+                ? const Color(0xFFB91C1C)
+                : isConfirmed
+                    ? const Color(0xFF2457A6)
+                    : const Color(0xFFB45309);
+        final statusIcon = isCompleted
+            ? Icons.check_circle_outline_rounded
+            : isCancelled
+                ? Icons.cancel_outlined
+                : isConfirmed
+                    ? Icons.event_available_rounded
+                    : Icons.hourglass_bottom_rounded;
 
         String timeStr = dayLabel;
         if (v.scheduledAt.trim().length > 10) {
@@ -1945,35 +1987,22 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
           timeStr = '$hour:$min $amPm';
         }
 
-        final isToday = dayLabel == 'Today';
         scheduleItems.add({
+          'type': 'visit',
+          'visit': v,
           'sortDate': visitDt.toLocal(),
           'time1': timeStr,
-          'time2': v.propertyCity.isNotEmpty ? v.propertyCity : 'Visit',
-          'dotColor': dotColor,
           'title': v.propertyTitle.isNotEmpty
               ? v.propertyTitle
               : 'Site Visit: ${v.buyerName}',
           'subtitle': v.buyerName.isNotEmpty
               ? 'Buyer: ${v.buyerName}'
               : 'Site Visit Appointment',
-          'tags': [
-            (
-              dayLabel,
-              isToday ? const Color(0xFFE6F5EE) : const Color(0xFFF1F5F9),
-              isToday ? const Color(0xFF12805C) : const Color(0xFF475569),
-            ),
-            (
-              'Site Visit',
-              const Color(0xFFE9F0FB),
-              const Color(0xFF2457A6),
-            ),
-            (
-              v.status.isNotEmpty ? v.status.toUpperCase() : 'SCHEDULED',
-              const Color(0xFFE6F5EE),
-              const Color(0xFF12805C),
-            ),
-          ],
+          'statusLabel': v.status.isNotEmpty ? v.status : 'Requested',
+          'statusBg': statusBg,
+          'statusFg': statusFg,
+          'statusIcon': statusIcon,
+          'imageUrl': c.resolveVisitPropertyImage(v),
         });
       }
 
@@ -1998,32 +2027,19 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         final dayLabel = resolveDayLabel(leadDt);
         if (dayLabel == null || leadDt == null) continue;
 
-        final isToday = dayLabel == 'Today';
         scheduleItems.add({
+          'type': 'lead',
+          'lead': l,
           'sortDate': leadDt.toLocal(),
           'time1': 'Follow Up',
-          'time2': l.city.isNotEmpty ? l.city : 'Lead',
-          'dotColor': const Color(0xFFD9961F),
           'title': 'Follow Up - ${l.name}',
           'subtitle':
-              'Budget: ${l.budget.isNotEmpty ? l.budget : "Flexible"} • ${l.location}',
-          'tags': [
-            (
-              dayLabel,
-              isToday ? const Color(0xFFE6F5EE) : const Color(0xFFF1F5F9),
-              isToday ? const Color(0xFF12805C) : const Color(0xFF475569),
-            ),
-            (
-              'Follow Up',
-              const Color(0xFFFFFBEB),
-              const Color(0xFFB7791F),
-            ),
-            (
-              l.propertyType.isNotEmpty ? l.propertyType : 'Active Lead',
-              const Color(0xFFEEF8F2),
-              const Color(0xFF16A34A),
-            ),
-          ],
+              'Budget: ${l.budget.isNotEmpty ? l.budget : "Flexible"}${l.location.isNotEmpty ? " • ${l.location}" : ""}',
+          'statusLabel': l.propertyType.isNotEmpty ? l.propertyType : 'Follow Up',
+          'statusBg': const Color(0xFFFFFBEB),
+          'statusFg': const Color(0xFFB7791F),
+          'statusIcon': Icons.schedule_rounded,
+          'imageUrl': '',
         });
       }
 
@@ -2035,7 +2051,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _sectionHeader(
-              'Priority Schedule',
+              "Today's Priority Schedule",
               onViewAll: () => setState(() => _currentIndex = 3),
             ),
             SizedBox(height: 12.h),
@@ -2073,99 +2089,251 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         );
       }
 
+      Widget actionPill({
+        required String label,
+        required IconData icon,
+        required VoidCallback onTap,
+        bool filled = false,
+      }) {
+        return Expanded(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20.r),
+            child: Container(
+              height: 30.h,
+              padding: EdgeInsets.symmetric(horizontal: 6.w),
+              decoration: BoxDecoration(
+                color: filled ? const Color(0xFF0A5C4A) : Colors.white,
+                borderRadius: BorderRadius.circular(20.r),
+                border: Border.all(
+                  color: const Color(0xFF0A5C4A),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 13.sp,
+                    color: filled ? Colors.white : const Color(0xFF0A5C4A),
+                  ),
+                  SizedBox(width: 4.w),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _t(
+                        10,
+                        FontWeight.w700,
+                        filled ? Colors.white : const Color(0xFF0A5C4A),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionHeader(
-            'Priority Schedule',
+            "Today's Priority Schedule",
             onViewAll: () => setState(() => _currentIndex = 3),
           ),
           SizedBox(height: 12.h),
           ...List.generate(scheduleItems.length, (index) {
             final item = scheduleItems[index];
-            final tags = item['tags'] as List;
+            final isVisit = item['type'] == 'visit';
+            final PartnerVisit? visit = isVisit ? item['visit'] as PartnerVisit : null;
+            final String imgUrl = (item['imageUrl'] as String? ?? '').trim();
 
             return GestureDetector(
               onTap: () => setState(() => _currentIndex = 3),
               child: Container(
-                margin: EdgeInsets.only(bottom: 10.h),
-                padding: EdgeInsets.all(12.w),
+                margin: EdgeInsets.only(bottom: 12.h),
+                padding: EdgeInsets.all(10.w),
                 decoration: BoxDecoration(
                   border: Border.all(color: _mintBorder),
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16.r),
                   boxShadow: PartnerShadows.card,
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                child: Column(
                   children: [
-                    Column(
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          item['time1'] as String,
-                          style: _t(11, FontWeight.w700, _ink),
+                        // Left: Property Image + Time Pill
+                        SizedBox(
+                          width: 88.w,
+                          child: Column(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10.r),
+                                child: ImageCase(
+                                  url: imgUrl.isNotEmpty ? imgUrl : null,
+                                  width: 88.w,
+                                  height: 58.h,
+                                  fit: BoxFit.cover,
+                                  fallbackIcon: isVisit
+                                      ? Icons.home_work_rounded
+                                      : Icons.support_agent_rounded,
+                                ),
+                              ),
+                              SizedBox(height: 6.h),
+                              Container(
+                                width: double.infinity,
+                                padding: EdgeInsets.symmetric(horizontal: 5.w, vertical: 4.h),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0F7F4),
+                                  borderRadius: BorderRadius.circular(8.r),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.calendar_today_rounded,
+                                      size: 11.sp,
+                                      color: const Color(0xFF0A5C4A),
+                                    ),
+                                    SizedBox(width: 4.w),
+                                    Flexible(
+                                      child: Text(
+                                        item['time1'] as String,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _t(10, FontWeight.w700, _ink),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          item['time2'] as String,
-                          style: _t(10, FontWeight.w500, _muted),
+                        SizedBox(width: 10.w),
+                        // Right: Title, Status, Buyer, Chip + Action buttons
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item['title'] as String,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _t(12, FontWeight.w800, _ink, h: 1.2),
+                                    ),
+                                  ),
+                                  SizedBox(width: 6.w),
+                                  Container(
+                                    padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
+                                    decoration: BoxDecoration(
+                                      color: item['statusBg'] as Color,
+                                      borderRadius: BorderRadius.circular(8.r),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          item['statusIcon'] as IconData,
+                                          size: 11.sp,
+                                          color: item['statusFg'] as Color,
+                                        ),
+                                        SizedBox(width: 3.w),
+                                        Text(
+                                          item['statusLabel'] as String,
+                                          style: _t(9.5, FontWeight.w700, item['statusFg'] as Color),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(width: 2.w),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: const Color(0xFF475569),
+                                    size: 17.sp,
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 4.h),
+                              Row(
+                                children: [
+                                  Icon(Icons.person_outline_rounded, size: 12.sp, color: _muted),
+                                  SizedBox(width: 4.w),
+                                  Expanded(
+                                    child: Text(
+                                      item['subtitle'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _t(10.5, FontWeight.w500, _muted),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 5.h),
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 2.5.h),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE9F0FB),
+                                  borderRadius: BorderRadius.circular(8.r),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isVisit
+                                          ? Icons.location_on_outlined
+                                          : Icons.phone_callback_rounded,
+                                      size: 11.sp,
+                                      color: const Color(0xFF2457A6),
+                                    ),
+                                    SizedBox(width: 3.w),
+                                    Text(
+                                      isVisit ? 'Site Visit' : 'Follow Up',
+                                      style: _t(9.5, FontWeight.w600, const Color(0xFF2457A6)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isVisit && visit != null) ...[
+                                SizedBox(height: 8.h),
+                                Row(
+                                  children: [
+                                    actionPill(
+                                      label: 'Call Buyer',
+                                      icon: Icons.call_rounded,
+                                      filled: true,
+                                      onTap: () {
+                                        final phone = visit.buyerPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+                                        if (phone.isEmpty) {
+                                          AppToast.showInfo('Buyer phone number not available.');
+                                          return;
+                                        }
+                                        launchUrl(Uri.parse('tel:$phone'));
+                                      },
+                                    ),
+                                    SizedBox(width: 8.w),
+                                    actionPill(
+                                      label: 'Reschedule Visit',
+                                      icon: Icons.calendar_month_rounded,
+                                      onTap: () => showRescheduleVisitSheet(context, visit: visit),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ],
-                    ),
-                    SizedBox(width: 10.w),
-                    Container(
-                      width: 8.w,
-                      height: 8.w,
-                      decoration: BoxDecoration(
-                        color: item['dotColor'] as Color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item['title'] as String,
-                            softWrap: true,
-                            style: _t(12.5, FontWeight.w800, _ink),
-                          ),
-                          SizedBox(height: 2.h),
-                          Text(
-                            item['subtitle'] as String,
-                            softWrap: true,
-                            style: _t(10.5, FontWeight.w400, _muted),
-                          ),
-                          SizedBox(height: 6.h),
-                          Wrap(
-                            spacing: 6.w,
-                            runSpacing: 4.h,
-                            children: tags.map((t) {
-                              final tagTuple = t as (String, Color, Color);
-                              return Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 7.w,
-                                  vertical: 2.h,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tagTuple.$2,
-                                  borderRadius: BorderRadius.circular(6.r),
-                                ),
-                                child: Text(
-                                  tagTuple.$1,
-                                  style: _t(9.5, FontWeight.w600, tagTuple.$3),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: const Color(0xFF8493A3),
-                      size: 18.sp,
                     ),
                   ],
                 ),

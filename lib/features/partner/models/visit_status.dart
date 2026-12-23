@@ -216,6 +216,10 @@ class VisitPropertySnapshot {
   String? image;
   double? latitude;
   double? longitude;
+  double? price;
+  int? bedrooms;
+  int? bathrooms;
+  String? area;
 
   VisitPropertySnapshot({
     this.propertyCode,
@@ -228,19 +232,69 @@ class VisitPropertySnapshot {
     this.image,
     this.latitude,
     this.longitude,
+    this.price,
+    this.bedrooms,
+    this.bathrooms,
+    this.area,
   });
 
+  static String? _extractImage(Map<String, dynamic> json) {
+    for (final key in ['image', 'imageUrl', 'coverImage', 'thumbnail', 'mainImage']) {
+      final v = json[key]?.toString().trim();
+      if (v != null && v.isNotEmpty && v != 'null') return v;
+    }
+    final imgs = json['images'] ?? json['photos'] ?? json['media'];
+    if (imgs is List && imgs.isNotEmpty) {
+      final first = imgs.first;
+      if (first is String && first.trim().isNotEmpty) return first.trim();
+      if (first is Map) {
+        final u = (first['url'] ?? first['image'] ?? first['imageUrl'] ?? first['src'])
+            ?.toString()
+            .trim();
+        if (u != null && u.isNotEmpty && u != 'null') return u;
+      }
+    }
+    return null;
+  }
+
+  static double? _parseNum(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+  }
+
+  static int? _parseInt(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toInt();
+    return int.tryParse(v.toString().replaceAll(RegExp(r'[^0-9]'), ''));
+  }
+
   VisitPropertySnapshot.fromJson(Map<String, dynamic> json) {
-    propertyCode = json['propertyCode'];
-    title = json['title'];
-    projectName = json['projectName'];
-    category = json['category'];
-    city = json['city'];
-    locality = json['locality'];
-    address = json['address'];
-    image = json['image'];
-    latitude = (json['latitude'] as num?)?.toDouble();
-    longitude = (json['longitude'] as num?)?.toDouble();
+    propertyCode = json['propertyCode']?.toString();
+    title = json['title']?.toString();
+    projectName = json['projectName']?.toString();
+    category = (json['category'] ?? json['propertyType'] ?? json['type'])?.toString();
+    city = json['city']?.toString();
+    locality = (json['locality'] ?? json['sector'])?.toString();
+    address = json['address']?.toString();
+    image = _extractImage(json);
+    latitude = _parseNum(json['latitude']);
+    longitude = _parseNum(json['longitude']);
+    final pricing = json['pricing'] is Map ? json['pricing'] as Map : null;
+    price = _parseNum(
+      json['price'] ??
+          json['expectedPrice'] ??
+          json['rent'] ??
+          json['monthlyRent'] ??
+          pricing?['expectedPrice'] ??
+          pricing?['price'],
+    );
+    bedrooms = _parseInt(json['bedrooms'] ?? json['bhk']);
+    bathrooms = _parseInt(json['bathrooms'] ?? json['bath']);
+    final rawArea = json['superBuiltupArea'] ?? json['carpetArea'] ?? json['area'] ?? json['plotArea'];
+    if (rawArea != null && rawArea.toString().trim().isNotEmpty && rawArea.toString() != '0') {
+      area = rawArea.toString().trim();
+    }
   }
 
   Map<String, dynamic> toJson() => {
@@ -254,6 +308,10 @@ class VisitPropertySnapshot {
     'image': image,
     'latitude': latitude,
     'longitude': longitude,
+    if (price != null) 'price': price,
+    if (bedrooms != null) 'bedrooms': bedrooms,
+    if (bathrooms != null) 'bathrooms': bathrooms,
+    if (area != null) 'area': area,
   };
 }
 

@@ -461,7 +461,7 @@ class PartnerLeadsDashboard {
 
   int get converted => asInt(raw['convertedLeads']) ?? 0;
 
-  int get todayLeads => asInt(raw['todayLeads']) ?? asInt(raw['today']) ?? totalLeads;
+  int get todayLeads => asInt(raw['todayLeads']) ?? asInt(raw['today']) ?? 0;
 }
 
 class PartnerLead {
@@ -900,6 +900,44 @@ class PartnerVisit {
       asString(asMap(_propertyMap['location'])['city']) ??
       asString(raw['city']) ??
       '';
+
+  String get propertyImage {
+    for (final map in [_propertyMap, asMap(raw['propertySnapshot']), raw]) {
+      for (final key in ['image', 'imageUrl', 'coverImage', 'thumbnail', 'mainImage']) {
+        final v = asString(map[key]);
+        if (v != null && v.isNotEmpty) return v;
+      }
+      final imgs = map['images'] ?? map['photos'];
+      if (imgs is List && imgs.isNotEmpty) {
+        final first = imgs.first;
+        if (first is String && first.trim().isNotEmpty) return first.trim();
+        if (first is Map) {
+          final u = asString(first['url']) ??
+              asString(first['image']) ??
+              asString(first['imageUrl']) ??
+              asString(first['src']);
+          if (u != null && u.isNotEmpty) return u;
+        }
+      }
+    }
+    return '';
+  }
+
+  double? get propertyLat {
+    final loc = asMap(_propertyMap['location']);
+    return asDouble(_propertyMap['latitude']) ??
+        asDouble(loc['latitude']) ??
+        asDouble(raw['latitude']);
+  }
+
+  double? get propertyLng {
+    final loc = asMap(_propertyMap['location']);
+    return asDouble(_propertyMap['longitude']) ??
+        asDouble(loc['longitude']) ??
+        asDouble(raw['longitude']);
+  }
+
+  String get visitCode => asString(raw['visitId']) ?? '';
 
   String get visitDate => scheduledAt;
 

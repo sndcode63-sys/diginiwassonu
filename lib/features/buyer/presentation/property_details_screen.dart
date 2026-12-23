@@ -37,9 +37,11 @@ import '../../partner/data/agent_repo.dart';
 import '../../partner/data/lead_repository.dart';
 import '../../partner/data/visit_repository.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
+import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/map_marker_icon_helper.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../features/partner/presentation/boost_property_screen.dart';
+import '../../partner/models/partner_models.dart';
 import 'widgets/service_stories_section.dart';
 
 
@@ -519,11 +521,13 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
 
       final serverMsg = _leadController.submitMessage.value;
       final isDup = _leadController.isDuplicate.value;
+      final existingIds = await StorageService.instance.getEnquiryIds();
+      final alreadySent = isDup || existingIds.contains(propertyId);
 
       if (ok || isDup) {
         await StorageService.instance.addEnquiryPropertyId(propertyId);
         if (showSuccessToast) {
-          _showEnquirySentPopupDialog();
+          _showEnquirySentPopupDialog(isAlreadySent: alreadySent);
         }
         return true;
       } else {
@@ -722,33 +726,31 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
                     child:
                     KeyedSubtree(key: _kSimilar, child: _buildSimilarProperties()),
                   ),
+                if (isViewOnlyMode)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16.w, 6.h, 16.w, 10.h),
+                      child: _PartnerPromoteSlider(propertyMap: controller.property),
+                    ),
+                  ),
                 SliverToBoxAdapter(child: SizedBox(height: 28.h)),
               ],
             );
 
           }),
 
-          // Floating buttons (bottom right): List Property upar, Schedule Visit neeche (Buyer only)
+          // Floating button (bottom right): Schedule Visit (Buyer only)
           if (!isViewOnlyMode)
             Positioned(
               right: 16.w,
               bottom: 18.h,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _floatingPill(Icons.add_home_work_outlined, 'List Property',
-                      () => Get.toNamed(AppRoutes.chooseRole, arguments: {'preselect': 'seller'})),
-                  SizedBox(height: 8.h),
-                  _floatingPill(Icons.calendar_month_outlined, 'Schedule Visit', () async {
-                    unawaited(_generateLeadWithValidation(
-                      source: 'Property Details',
-                      customMessage: 'Schedule visit initiated for ${controller.title}',
-                    ));
-                    if (mounted) _showScheduleVisitSheet(context);
-                  }),
-                ],
-              ),
+              child: _floatingPill(Icons.calendar_month_outlined, 'Schedule Visit', () async {
+                unawaited(_generateLeadWithValidation(
+                  source: 'Property Details',
+                  customMessage: 'Schedule visit initiated for ${controller.title}',
+                ));
+                if (mounted) _showScheduleVisitSheet(context);
+              }),
             ),
         ],
       ),
@@ -4117,11 +4119,18 @@ class _ConnectPartnerSheetState extends State<_ConnectPartnerSheet> {
       }
     }
 
-    _showLeadGeneratedPopup();
+    final existingIds = await StorageService.instance.getEnquiryIds();
+    final alreadySent =
+        _leadController.isDuplicate.value || existingIds.contains(propertyId);
+    if (propertyId.isNotEmpty) {
+      await StorageService.instance.addEnquiryPropertyId(propertyId);
+    }
+
+    _showLeadGeneratedPopup(isAlreadySent: alreadySent);
   }
 
-  void _showLeadGeneratedPopup() {
-    _showEnquirySentPopupDialog();
+  void _showLeadGeneratedPopup({bool isAlreadySent = false}) {
+    _showEnquirySentPopupDialog(isAlreadySent: isAlreadySent);
   }
 
   Future<void> _submitCallbackRequest() async {
@@ -4163,6 +4172,8 @@ class _ConnectPartnerSheetState extends State<_ConnectPartnerSheet> {
 
     final serverMsg = _leadController.submitMessage.value;
     final isDup = _leadController.isDuplicate.value;
+    final existingIds = await StorageService.instance.getEnquiryIds();
+    final alreadySent = isDup || existingIds.contains(propertyId);
 
     if (!success && !isDup) {
       final err = _leadController.submitError.value ?? serverMsg ?? 'Could not send your request. Please try again.';
@@ -4174,7 +4185,7 @@ class _ConnectPartnerSheetState extends State<_ConnectPartnerSheet> {
 
     if (!mounted) return;
     setState(() => _callbackSent = true);
-    _showEnquirySentPopupDialog();
+    _showEnquirySentPopupDialog(isAlreadySent: alreadySent);
   }
 
   @override
@@ -5640,275 +5651,603 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
 
   String _formatDateTime(String? iso) {
     if (iso == null) return '';
-    final dt = DateTime.tryParse(iso);
+    final dt = DateTime.tryParse(iso)?.toLocal();
     if (dt == null) return '';
     return DateFormat('EEE, d MMM • hh:mm a').format(dt);
   }
 
-  // Upcoming Visit Card — built entirely from live VisitStatusData
-  Widget _buildUpcomingVisitCard(VisitStatusData v) {
-    final propertyTitle = v.propertySnapshot?.title ??
-        v.propertySnapshot?.projectName ??
-        'Property';
-    final locality = [v.propertySnapshot?.locality, v.propertySnapshot?.city]
-        .where((e) => e != null && e.toString().trim().isNotEmpty)
-        .join(', ');
-    final propertyImage = v.propertySnapshot?.image;
-    final partner = v.partnerSnapshot;
+  String _formatVisitStatus(String? raw, {required String fallback}) {
+    final s = raw?.trim() ?? '';
+    if (s.isEmpty) return fallback;
+    final words = s
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+        .toList();
+    return words.isEmpty ? fallback : words.join(' ');
+  }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: const Color(0xFFCBEFE0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+  Map<String, dynamic>? _findKnownProperty(VisitStatusData v) {
+    if (!Get.isRegistered<BuyerHomeController>()) return null;
+    final home = Get.find<BuyerHomeController>();
+    final targetId = (v.propertyId ?? '').trim();
+    final targetCode = (v.propertySnapshot?.propertyCode ?? '').trim();
+    if (targetId.isEmpty && targetCode.isEmpty) return null;
+    for (final p in home.getAllKnownProperties()) {
+      final pid = (p['_id'] ?? p['id'] ?? p['propertyId'] ?? '').toString().trim();
+      final code = (p['propertyCode'] ?? '').toString().trim();
+      if ((targetId.isNotEmpty && pid == targetId) ||
+          (targetCode.isNotEmpty && code == targetCode)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  String? _extractKnownImage(Map<String, dynamic>? p) {
+    if (p == null) return null;
+    for (final k in ['image', 'imageUrl', 'coverImage', 'thumbnail', 'mainImage']) {
+      final val = p[k]?.toString().trim();
+      if (val != null && val.isNotEmpty && val != 'null') {
+        return ImageCase.sanitizeUrl(val);
+      }
+    }
+    final imgs = p['images'] ?? p['photos'];
+    if (imgs is List && imgs.isNotEmpty) {
+      final first = imgs.first;
+      if (first is String && first.trim().isNotEmpty) {
+        return ImageCase.sanitizeUrl(first.trim());
+      }
+      if (first is Map) {
+        final u = (first['url'] ?? first['image'] ?? first['imageUrl'] ?? first['src'])
+            ?.toString()
+            .trim();
+        if (u != null && u.isNotEmpty && u != 'null') {
+          return ImageCase.sanitizeUrl(u);
+        }
+      }
+    }
+    return null;
+  }
+
+  double? _extractKnownPrice(Map<String, dynamic>? p) {
+    if (p == null) return null;
+    final pricing = p['pricing'] is Map ? p['pricing'] as Map : null;
+    final raw = p['price'] ??
+        p['expectedPrice'] ??
+        p['rent'] ??
+        p['monthlyRent'] ??
+        pricing?['expectedPrice'] ??
+        pricing?['price'];
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+  }
+
+  int? _extractKnownInt(Map<String, dynamic>? p, List<String> keys) {
+    if (p == null) return null;
+    for (final k in keys) {
+      final raw = p[k];
+      if (raw == null) continue;
+      if (raw is num) return raw.toInt();
+      final parsed = int.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9]'), ''));
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  String _resolveAreaLabel(VisitPropertySnapshot? snap, Map<String, dynamic>? known) {
+    final raw = snap?.area ??
+        known?['superBuiltupArea'] ??
+        known?['carpetArea'] ??
+        known?['area'] ??
+        known?['plotArea'];
+    if (raw == null) return '';
+    final s = raw.toString().trim();
+    if (s.isEmpty || s == '0') return '';
+    if (RegExp(r'[a-zA-Z]').hasMatch(s)) return s;
+    final unit = (known?['areaUnit'] ?? 'Sq.Ft.').toString();
+    return '$s $unit';
+  }
+
+  Widget _buildPropertyHeader(
+    VisitStatusData v, {
+    required String badgeLabel,
+    required Color badgeBg,
+    required Color badgeText,
+    required Color badgeDot,
+  }) {
+    final snap = v.propertySnapshot;
+    final known = _findKnownProperty(v);
+    final propertyTitle = (snap?.title?.trim().isNotEmpty == true)
+        ? snap!.title!.trim()
+        : (snap?.projectName?.trim().isNotEmpty == true)
+            ? snap!.projectName!.trim()
+            : (known?['title']?.toString().trim().isNotEmpty == true)
+                ? known!['title'].toString().trim()
+                : 'Property';
+
+    final localityParts = [
+      snap?.locality ?? known?['locality'] ?? known?['sector'],
+      snap?.city ?? known?['city'],
+    ]
+        .map((e) => e?.toString().trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final locationLabel = localityParts.isNotEmpty
+        ? localityParts.join(', ')
+        : (snap?.address?.trim().isNotEmpty == true
+            ? snap!.address!.trim()
+            : (known?['address']?.toString().trim() ?? ''));
+
+    final rawSnapImg = snap?.image?.trim();
+    final propertyImage = (rawSnapImg != null && rawSnapImg.isNotEmpty)
+        ? ImageCase.sanitizeUrl(rawSnapImg)
+        : _extractKnownImage(known);
+
+    final category = (snap?.category?.trim().isNotEmpty == true)
+        ? snap!.category!.trim()
+        : (known?['propertyType'] ?? known?['category'] ?? '')
+            .toString()
+            .trim();
+    final price = snap?.price ?? _extractKnownPrice(known);
+    final bhk = snap?.bedrooms ?? _extractKnownInt(known, ['bedrooms', 'bhk']);
+    final bath = snap?.bathrooms ?? _extractKnownInt(known, ['bathrooms', 'bath']);
+    final area = _resolveAreaLabel(snap, known);
+    final specItems = <String>[
+      if (bhk != null && bhk > 0) '$bhk BHK',
+      if (bath != null && bath > 0) '$bath Bath',
+      if (area.isNotEmpty) area,
+    ];
+
+    return Padding(
+      padding: EdgeInsets.all(14.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header info: Image, Title, Status Badge
-          Padding(
-            padding: EdgeInsets.all(14.w),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10.r),
-                  child: (propertyImage != null && propertyImage.isNotEmpty)
-                      ? Image.network(
-                    propertyImage,
-                    width: 60.w,
-                    height: 60.w,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 60.w,
-                      height: 60.w,
-                      color: Colors.grey.shade300,
-                      child:
-                      Icon(Icons.image, color: Colors.grey.shade600),
-                    ),
-                  )
-                      : Container(
-                    width: 60.w,
-                    height: 60.w,
-                    color: Colors.grey.shade300,
-                    child: Icon(Icons.image, color: Colors.grey.shade600),
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14.r),
+                child: ImageCase(
+                  url: propertyImage,
+                  width: 84.w,
+                  height: 84.w,
+                  fit: BoxFit.cover,
+                  fallbackIcon: Icons.home_work_rounded,
                 ),
-                SizedBox(width: 12.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              propertyTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                fontSize: 14.sp,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF0F172A),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (category.isNotEmpty)
+                          Flexible(
+                            child: Container(
+                              padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 2.5.h),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(8.r),
+                              ),
+                              child: Text(
+                                _formatVisitStatus(category, fallback: category),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 9.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF475569),
+                                ),
                               ),
                             ),
                           ),
-                          SizedBox(width: 6.w),
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 8.w, vertical: 4.h),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE6F4EA),
-                              borderRadius: BorderRadius.circular(12.r),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                    width: 6.w,
-                                    height: 6.w,
-                                    decoration: const BoxDecoration(
-                                        color: Color(0xFF0A5C4A),
-                                        shape: BoxShape.circle)),
-                                SizedBox(width: 4.w),
-                                Text(
-                                  'Visit Confirmed',
-                                  style: GoogleFonts.poppins(
-                                      fontSize: 9.5.sp,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF0A5C4A)),
+                        const Spacer(),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.5.h),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 5.5.w,
+                                height: 5.5.w,
+                                decoration: BoxDecoration(
+                                  color: badgeDot,
+                                  shape: BoxShape.circle,
                                 ),
-                              ],
+                              ),
+                              SizedBox(width: 4.w),
+                              Text(
+                                badgeLabel,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 9.5.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: badgeText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 5.h),
+                    Text(
+                      propertyTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5.sp,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF0F172A),
+                        height: 1.25,
+                      ),
+                    ),
+                    if (price != null && price > 0) ...[
+                      SizedBox(height: 3.h),
+                      Text(
+                        formatPrice(price),
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF0A5C4A),
+                        ),
+                      ),
+                    ],
+                    if (locationLabel.isNotEmpty) ...[
+                      SizedBox(height: 3.h),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 13.sp,
+                            color: const Color(0xFF64748B),
+                          ),
+                          SizedBox(width: 3.w),
+                          Expanded(
+                            child: Text(
+                              locationLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 10.5.sp,
+                                color: const Color(0xFF64748B),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      SizedBox(height: 2.h),
-                      if (locality.isNotEmpty)
-                        Text(
-                          locality,
-                          style: GoogleFonts.poppins(
-                              fontSize: 11.sp, color: const Color(0xFF64748B)),
-                        ),
                     ],
-                  ),
+                  ],
                 ),
-              ],
+              ),
+            ],
+          ),
+          if (specItems.isNotEmpty) ...[
+            SizedBox(height: 10.h),
+            Wrap(
+              spacing: 6.w,
+              runSpacing: 6.h,
+              children: specItems
+                  .map(
+                    (item) => Container(
+                      padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 4.h),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF4F8F7),
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(color: const Color(0xFFE0EDE8)),
+                      ),
+                      child: Text(
+                        item,
+                        style: GoogleFonts.poppins(
+                          fontSize: 10.sp,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDateAndIdStrip(VisitStatusData v, String? isoDate) {
+    final visitCode = (v.visitId ?? '').trim();
+    final formatted = _formatDateTime(isoDate);
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 14.w),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F8F7),
+        borderRadius: BorderRadius.circular(12.r),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.calendar_month_rounded,
+              size: 16.sp, color: const Color(0xFF0A5C4A)),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              formatted.isNotEmpty ? formatted : 'Date to be confirmed',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                fontSize: 11.5.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF0F172A),
+              ),
             ),
           ),
+          if (visitCode.isNotEmpty) ...[
+            SizedBox(width: 8.w),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8.r),
+                border: Border.all(color: const Color(0xFFD9EAE3)),
+              ),
+              child: Text(
+                visitCode,
+                style: GoogleFonts.poppins(
+                  fontSize: 9.sp,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF0A5C4A),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
-          // Date & Time Banner
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
-            color: const Color(0xFFF8F9FA),
-            child: Row(
+  Widget _buildPartnerStrip(VisitPartnerSnapshot partner) {
+    final name = (partner.name ?? '').trim();
+    final phone = (partner.phone ?? '').trim();
+    if (name.isEmpty && phone.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 0),
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFE2ECE8)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 17.r,
+            backgroundColor: const Color(0xFF0A5C4A).withValues(alpha: 0.12),
+            child: Icon(Icons.person_rounded,
+                color: const Color(0xFF0A5C4A), size: 18.sp),
+          ),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.calendar_month_rounded,
-                    size: 16.sp, color: const Color(0xFF0A5C4A)),
-                SizedBox(width: 8.w),
                 Text(
-                  _formatDateTime(v.approvedVisitAt ?? v.requestedVisitAt),
+                  name.isNotEmpty ? name : 'Assigned Partner',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                     fontSize: 12.sp,
                     fontWeight: FontWeight.w600,
                     color: const Color(0xFF0F172A),
                   ),
                 ),
+                if (partner.partnerType != null &&
+                    partner.partnerType!.trim().isNotEmpty)
+                  Text(
+                    _formatVisitStatus(partner.partnerType,
+                        fallback: partner.partnerType!),
+                    style: GoogleFonts.poppins(
+                      fontSize: 10.sp,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
               ],
             ),
           ),
-
-          // Timeline Section — built from real visit history
-          Padding(
-            padding: EdgeInsets.all(14.w),
-            child: Column(
-              children: _buildTimeline(v),
-            ),
-          ),
-
-          // Partner Details Card
-          if (partner != null)
-            Container(
-              margin: EdgeInsets.symmetric(horizontal: 14.w),
-              padding: EdgeInsets.all(10.w),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFCBEFE0)),
+          if (phone.isNotEmpty) ...[
+            InkWell(
+              onTap: () => launchUrl(Uri.parse('tel:$phone')),
+              borderRadius: BorderRadius.circular(20.r),
+              child: Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFD9EAE3)),
+                ),
+                child: Icon(Icons.phone_outlined,
+                    size: 16.sp, color: const Color(0xFF0A5C4A)),
               ),
+            ),
+            SizedBox(width: 8.w),
+            InkWell(
+              onTap: () => launchUrl(
+                Uri.parse(
+                  'https://wa.me/${phone.replaceAll(RegExp(r'[^0-9]'), '')}',
+                ),
+                mode: LaunchMode.externalApplication,
+              ),
+              borderRadius: BorderRadius.circular(20.r),
+              child: Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE6F4EA),
+                  shape: BoxShape.circle,
+                ),
+                child: SvgPicture.asset(
+                  'assets/icons/whatsapp.svg',
+                  width: 17.sp,
+                  height: 17.sp,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // Upcoming Visit Card — built entirely from live VisitStatusData
+  Widget _buildUpcomingVisitCard(VisitStatusData v) {
+    final partner = v.partnerSnapshot;
+    final notes = (v.requestNotes ?? '').trim();
+    final known = _findKnownProperty(v);
+    final lat = v.propertySnapshot?.latitude ??
+        (known?['latitude'] as num?)?.toDouble();
+    final lng = v.propertySnapshot?.longitude ??
+        (known?['longitude'] as num?)?.toDouble();
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18.r),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VisitDetailsScreen(visit: v),
+          ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18.r),
+          border: Border.all(color: const Color(0xFFCBEFE0)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0A5C4A).withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPropertyHeader(
+              v,
+              badgeLabel: _formatVisitStatus(v.status, fallback: 'Visit Confirmed'),
+              badgeBg: const Color(0xFFE6F4EA),
+              badgeText: const Color(0xFF0A5C4A),
+              badgeDot: const Color(0xFF0A5C4A),
+            ),
+            _buildDateAndIdStrip(v, v.approvedVisitAt ?? v.requestedVisitAt),
+            if (notes.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.notes_rounded,
+                        size: 14.sp, color: const Color(0xFF64748B)),
+                    SizedBox(width: 6.w),
+                    Expanded(
+                      child: Text(
+                        notes,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 10.5.sp,
+                          color: const Color(0xFF475569),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 0),
+              child: Column(children: _buildTimeline(v)),
+            ),
+            if (partner != null) _buildPartnerStrip(partner),
+            SizedBox(height: 14.h),
+            Padding(
+              padding: EdgeInsets.fromLTRB(14.w, 0, 14.w, 14.h),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18.r,
-                    backgroundColor: Colors.grey.shade400,
-                    child: Icon(Icons.person, color: Colors.white, size: 20.sp),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+                          launchUrl(
+                            Uri.parse(
+                                'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } else {
+                          AppToast.showInfo('Property location coordinates are not available yet.');
+                        }
+                      },
+                      icon: Icon(Icons.directions_rounded, size: 16.sp),
+                      label: Text(
+                        'Directions',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A5C4A),
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(vertical: 11.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        elevation: 0,
+                      ),
+                    ),
                   ),
                   SizedBox(width: 10.w),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          partner.name ?? '',
-                          style: GoogleFonts.poppins(
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF0F172A)),
-                        ),
-                        if (partner.partnerType != null)
-                          Text(
-                            partner.partnerType!,
-                            style: GoogleFonts.poppins(
-                                fontSize: 10.sp,
-                                color: const Color(0xFF64748B)),
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => VisitDetailsScreen(visit: v),
                           ),
-                      ],
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFCBEFE0)),
+                        padding: EdgeInsets.symmetric(vertical: 11.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      child: Text(
+                        'View Details',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF0F172A),
+                        ),
+                      ),
                     ),
                   ),
-                  if (partner.phone != null) ...[
-                    Container(
-                      padding: EdgeInsets.all(8.w),
-                      decoration: const BoxDecoration(
-                          color: Colors.white, shape: BoxShape.circle),
-                      child: Icon(Icons.phone_outlined,
-                          size: 16.sp, color: const Color(0xFF0A5C4A)),
-                    ),
-                    SizedBox(width: 8.w),
-                    Container(
-                      padding: EdgeInsets.all(8.w),
-                      decoration: const BoxDecoration(
-                          color: Color(0xFFE6F4EA), shape: BoxShape.circle),
-                      child: Icon(Icons.chat_bubble_outline_rounded,
-                          size: 16.sp, color: const Color(0xFF0A5C4A)),
-                    ),
-                  ],
                 ],
               ),
             ),
-          SizedBox(height: 14.h),
-
-          // Bottom Action Buttons (Get Directions & Reschedule)
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 4.h),
-            child: Column(
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {},
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0A5C4A),
-                      padding: EdgeInsets.symmetric(vertical: 12.h),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10.r)),
-                      elevation: 0,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.directions,
-                            size: 16.sp, color: Colors.white),
-                        SizedBox(width: 6.w),
-                        Text('Get Directions',
-                            style: GoogleFonts.poppins(
-                                fontSize: 12.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white)),
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(height: 8.h),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFCBEFE0)),
-                      padding: EdgeInsets.symmetric(vertical: 12.h),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10.r)),
-                    ),
-                    child: Text('Reschedule / Cancel',
-                        style: GoogleFonts.poppins(
-                            fontSize: 12.5.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF0F172A))),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: 14.h),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -5952,15 +6291,23 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
 
   // Under Review Visit Card — built entirely from live VisitStatusData
   Widget _buildUnderReviewVisitCard(VisitStatusData v) {
-    final propertyTitle = v.propertySnapshot?.title ??
-        v.propertySnapshot?.projectName ??
-        'Property';
-    final locality = [v.propertySnapshot?.locality, v.propertySnapshot?.city]
-        .where((e) => e != null && e.toString().trim().isNotEmpty)
-        .join(', ');
-    final propertyImage = v.propertySnapshot?.image;
+    final partner = v.partnerSnapshot;
+    final notes = (v.requestNotes ?? '').trim();
+    final remark = [v.teamRemarks, v.adminRemarks, v.partnerRemarks]
+        .map((e) => e?.trim() ?? '')
+        .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+    final statusBadge = _formatVisitStatus(
+      (v.approvalStatus?.trim().isNotEmpty == true)
+          ? v.approvalStatus
+          : v.teamApprovalStatus,
+      fallback: 'Under Review',
+    );
+    final bannerTitle = (v.partnerSnapshot?.name?.trim().isNotEmpty == true)
+        ? 'Agent assigned • Awaiting confirmation'
+        : 'Finding the best agent';
 
     return InkWell(
+      borderRadius: BorderRadius.circular(18.r),
       onTap: () {
         Navigator.push(
           context,
@@ -5972,118 +6319,61 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(color: const Color(0xFFCBEFE0)),
+          borderRadius: BorderRadius.circular(18.r),
+          border: Border.all(color: const Color(0xFFDCEBE5)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0A5C4A).withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: EdgeInsets.all(14.w),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10.r),
-                    child: (propertyImage != null && propertyImage.isNotEmpty)
-                        ? Image.network(
-                      propertyImage,
-                      width: 60.w,
-                      height: 60.w,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 60.w,
-                        height: 60.w,
-                        color: Colors.grey.shade300,
-                        child: Icon(Icons.image,
-                            color: Colors.grey.shade600),
-                      ),
-                    )
-                        : Container(
-                      width: 60.w,
-                      height: 60.w,
-                      color: Colors.grey.shade300,
-                      child:
-                      Icon(Icons.image, color: Colors.grey.shade600),
-                    ),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                propertyTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.poppins(
-                                    fontSize: 14.sp,
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFF0F172A)),
-                              ),
-                            ),
-                            SizedBox(width: 6.w),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 8.w, vertical: 4.h),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              child: Text(
-                                'Under Review',
-                                style: GoogleFonts.poppins(
-                                    fontSize: 9.5.sp,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFFB45309)),
-                              ),
-                            ),
-                          ],
+            _buildPropertyHeader(
+              v,
+              badgeLabel: statusBadge,
+              badgeBg: const Color(0xFFFEF3C7),
+              badgeText: const Color(0xFFB45309),
+              badgeDot: const Color(0xFFD97706),
+            ),
+            _buildDateAndIdStrip(v, v.requestedVisitAt),
+            if (notes.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.notes_rounded,
+                        size: 14.sp, color: const Color(0xFF64748B)),
+                    SizedBox(width: 6.w),
+                    Expanded(
+                      child: Text(
+                        notes,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 10.5.sp,
+                          color: const Color(0xFF475569),
+                          height: 1.35,
                         ),
-                        SizedBox(height: 2.h),
-                        if (locality.isNotEmpty)
-                          Text(
-                            locality,
-                            style: GoogleFonts.poppins(
-                                fontSize: 11.sp,
-                                color: const Color(0xFF64748B)),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
-              color: const Color(0xFFF8F9FA),
-              child: Row(
-                children: [
-                  Icon(Icons.calendar_month_rounded,
-                      size: 16.sp, color: const Color(0xFF0A5C4A)),
-                  SizedBox(width: 8.w),
-                  Text(
-                    _formatDateTime(v.requestedVisitAt),
-                    style: GoogleFonts.poppins(
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF0F172A)),
-                  ),
-                ],
-              ),
-            ),
+            if (partner != null) _buildPartnerStrip(partner),
+            SizedBox(height: 12.h),
             Container(
               width: double.infinity,
-              padding: EdgeInsets.all(12.w),
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF9C3),
+                color: const Color(0xFFFEF9C3).withValues(alpha: 0.72),
                 borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(16.r),
-                  bottomRight: Radius.circular(16.r),
+                  bottomLeft: Radius.circular(18.r),
+                  bottomRight: Radius.circular(18.r),
                 ),
               ),
               child: Row(
@@ -6097,25 +6387,30 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Finding the best agent',
+                          bannerTitle,
                           style: GoogleFonts.poppins(
-                              fontSize: 11.5.sp,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFFB45309)),
+                            fontSize: 11.5.sp,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFFB45309),
+                          ),
                         ),
                         SizedBox(height: 2.h),
                         Text(
-                          v.teamRemarks ??
-                              v.adminRemarks ??
-                              'We are currently assigning a dedicated property expert for this visit. You will be notified once confirmed.',
+                          remark.isNotEmpty
+                              ? remark
+                              : 'We are currently assigning a dedicated property expert for this visit. You will be notified once confirmed.',
                           style: GoogleFonts.poppins(
-                              fontSize: 10.5.sp,
-                              color: const Color(0xFF92400E),
-                              height: 1.3),
+                            fontSize: 10.5.sp,
+                            color: const Color(0xFF92400E),
+                            height: 1.35,
+                          ),
                         ),
                       ],
                     ),
                   ),
+                  SizedBox(width: 6.w),
+                  Icon(Icons.chevron_right_rounded,
+                      size: 18.sp, color: const Color(0xFFB45309)),
                 ],
               ),
             ),
@@ -6208,41 +6503,260 @@ class VisitDetailsScreen extends StatelessWidget {
   const VisitDetailsScreen({super.key, required this.visit});
 
   String _formatDateTime(String? iso) {
-    if (iso == null) return '';
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
-    ];
-    final dt = DateTime.tryParse(iso);
+    if (iso == null || iso.trim().isEmpty) return '';
+    final dt = DateTime.tryParse(iso)?.toLocal();
     if (dt == null) return iso;
-    final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $hour:${dt.minute.toString().padLeft(2, '0')} $period';
+    return DateFormat('EEE, d MMM yyyy • hh:mm a').format(dt);
+  }
+
+  String _formatLabel(String? raw, {required String fallback}) {
+    final s = raw?.trim() ?? '';
+    if (s.isEmpty) return fallback;
+    final words = s
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+        .toList();
+    return words.isEmpty ? fallback : words.join(' ');
+  }
+
+  Map<String, dynamic>? _findKnownProperty() {
+    if (!Get.isRegistered<BuyerHomeController>()) return null;
+    final home = Get.find<BuyerHomeController>();
+    final targetId = (visit.propertyId ?? '').trim();
+    final targetCode = (visit.propertySnapshot?.propertyCode ?? '').trim();
+    if (targetId.isEmpty && targetCode.isEmpty) return null;
+    for (final p in home.getAllKnownProperties()) {
+      final pid = (p['_id'] ?? p['id'] ?? p['propertyId'] ?? '').toString().trim();
+      final code = (p['propertyCode'] ?? '').toString().trim();
+      if ((targetId.isNotEmpty && pid == targetId) ||
+          (targetCode.isNotEmpty && code == targetCode)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  List<String> _extractImages(Map<String, dynamic>? known) {
+    final urls = <String>[];
+    void addUrl(String? raw) {
+      final clean = ImageCase.sanitizeUrl(raw?.trim());
+      if (clean != null && clean.isNotEmpty && !urls.contains(clean)) {
+        urls.add(clean);
+      }
+    }
+
+    addUrl(visit.propertySnapshot?.image);
+    if (known != null) {
+      for (final k in ['image', 'imageUrl', 'coverImage', 'thumbnail', 'mainImage']) {
+        addUrl(known[k]?.toString());
+      }
+      final imgs = known['images'] ?? known['photos'];
+      if (imgs is List) {
+        for (final item in imgs) {
+          if (item is String) {
+            addUrl(item);
+          } else if (item is Map) {
+            addUrl((item['url'] ?? item['image'] ?? item['imageUrl'] ?? item['src'])?.toString());
+          }
+        }
+      }
+    }
+    return urls;
+  }
+
+  double? _extractPrice(Map<String, dynamic>? known) {
+    if (visit.propertySnapshot?.price != null) {
+      return visit.propertySnapshot!.price;
+    }
+    if (known == null) return null;
+    final pricing = known['pricing'] is Map ? known['pricing'] as Map : null;
+    final raw = known['price'] ??
+        known['expectedPrice'] ??
+        known['rent'] ??
+        known['monthlyRent'] ??
+        pricing?['expectedPrice'] ??
+        pricing?['price'];
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+  }
+
+  int? _extractInt(Map<String, dynamic>? known, List<String> keys) {
+    if (known == null) return null;
+    for (final k in keys) {
+      final raw = known[k];
+      if (raw == null) continue;
+      if (raw is num) return raw.toInt();
+      final parsed = int.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9]'), ''));
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  String _resolveArea(Map<String, dynamic>? known) {
+    final raw = visit.propertySnapshot?.area ??
+        known?['superBuiltupArea'] ??
+        known?['carpetArea'] ??
+        known?['area'] ??
+        known?['plotArea'];
+    if (raw == null) return '';
+    final s = raw.toString().trim();
+    if (s.isEmpty || s == '0') return '';
+    if (RegExp(r'[a-zA-Z]').hasMatch(s)) return s;
+    final unit = (known?['areaUnit'] ?? 'Sq.Ft.').toString();
+    return '$s $unit';
+  }
+
+  Widget _sectionCard({required String title, required IconData icon, required Widget child}) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(bottom: 14.h),
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFE2ECE8)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0A5C4A).withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 17.sp, color: const Color(0xFF0A5C4A)),
+              SizedBox(width: 7.w),
+              Text(
+                title,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.5.sp,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112.w,
+            child: Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11.sp,
+                color: const Color(0xFF64748B),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: GoogleFonts.poppins(
+                fontSize: 11.5.sp,
+                fontWeight: FontWeight.w600,
+                color: valueColor ?? const Color(0xFF0F172A),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final propertyTitle = visit.propertySnapshot?.title ??
-        visit.propertySnapshot?.projectName ??
-        'Property Details';
-    final locality = [
-      visit.propertySnapshot?.locality,
-      visit.propertySnapshot?.city
-    ].where((e) => e != null && e.toString().trim().isNotEmpty).join(', ');
-    final propertyImage = visit.propertySnapshot?.image;
-    final partner = visit.partnerSnapshot;
+    final snap = visit.propertySnapshot;
+    final known = _findKnownProperty();
+    final images = _extractImages(known);
+    final heroImage = images.isNotEmpty ? images.first : null;
+
+    final propertyTitle = (snap?.title?.trim().isNotEmpty == true)
+        ? snap!.title!.trim()
+        : (snap?.projectName?.trim().isNotEmpty == true)
+            ? snap!.projectName!.trim()
+            : (known?['title']?.toString().trim().isNotEmpty == true)
+                ? known!['title'].toString().trim()
+                : 'Property Details';
+
+    final localityParts = [
+      snap?.locality ?? known?['locality'] ?? known?['sector'],
+      snap?.city ?? known?['city'],
+    ]
+        .map((e) => e?.toString().trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final locationLabel = localityParts.isNotEmpty
+        ? localityParts.join(', ')
+        : (snap?.address?.trim().isNotEmpty == true
+            ? snap!.address!.trim()
+            : (known?['address']?.toString().trim() ?? ''));
+
+    final category = (snap?.category?.trim().isNotEmpty == true)
+        ? snap!.category!.trim()
+        : (known?['propertyType'] ?? known?['category'] ?? '')
+            .toString()
+            .trim();
+    final price = _extractPrice(known);
+    final bhk = snap?.bedrooms ?? _extractInt(known, ['bedrooms', 'bhk']);
+    final bath = snap?.bathrooms ?? _extractInt(known, ['bathrooms', 'bath']);
+    final area = _resolveArea(known);
+    final specItems = <String>[
+      if (bhk != null && bhk > 0) '$bhk BHK',
+      if (bath != null && bath > 0) '$bath Bath',
+      if (area.isNotEmpty) area,
+    ];
+
     final isConfirmed = visit.approvalStatus?.toLowerCase() == 'approved' ||
         visit.status?.toLowerCase() == 'confirmed';
+    final statusText = isConfirmed
+        ? _formatLabel(visit.status, fallback: 'Visit Confirmed')
+        : _formatLabel(
+            (visit.approvalStatus?.trim().isNotEmpty == true)
+                ? visit.approvalStatus
+                : visit.teamApprovalStatus,
+            fallback: 'Under Review',
+          );
+
+    final partner = visit.partnerSnapshot;
+    final buyer = visit.buyerSnapshot;
+    final lat = snap?.latitude ?? (known?['latitude'] as num?)?.toDouble();
+    final lng = snap?.longitude ?? (known?['longitude'] as num?)?.toDouble();
+    final hasCoords = lat != null && lng != null && !(lat == 0 && lng == 0);
+
+    final remarksList = <MapEntry<String, String>>[
+      if ((visit.requestNotes ?? '').trim().isNotEmpty)
+        MapEntry('Your Notes', visit.requestNotes!.trim()),
+      if ((visit.teamRemarks ?? '').trim().isNotEmpty)
+        MapEntry('Team Remarks', visit.teamRemarks!.trim()),
+      if ((visit.adminRemarks ?? '').trim().isNotEmpty)
+        MapEntry('Admin Remarks', visit.adminRemarks!.trim()),
+      if ((visit.partnerRemarks ?? '').trim().isNotEmpty)
+        MapEntry('Partner Remarks', visit.partnerRemarks!.trim()),
+      if ((visit.rescheduleReason ?? '').trim().isNotEmpty)
+        MapEntry('Reschedule Reason', visit.rescheduleReason!.trim()),
+      if ((visit.cancellationReason ?? '').trim().isNotEmpty)
+        MapEntry('Cancellation Reason', visit.cancellationReason!.trim()),
+    ];
 
     return PopScope(
       canPop: true,
@@ -6255,7 +6769,7 @@ class VisitDetailsScreen extends StatelessWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFF6F9F8),
         appBar: const BuyerAppBar(
           title: 'Visit Details',
         ),
@@ -6265,80 +6779,195 @@ class VisitDetailsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Property Hero Card
               Container(
-                padding: EdgeInsets.all(12.w),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: const Color(0xFFCBEFE0)),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12.r),
-                      child: (propertyImage != null && propertyImage.isNotEmpty)
-                          ? Image.network(
-                        propertyImage,
-                        width: 70.w,
-                        height: 70.w,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 70.w,
-                          height: 70.w,
-                          color: Colors.grey.shade200,
-                          child: const Icon(Icons.home),
-                        ),
-                      )
-                          : Container(
-                        width: 70.w,
-                        height: 70.w,
-                        color: Colors.grey.shade200,
-                        child: const Icon(Icons.home),
-                      ),
+                  borderRadius: BorderRadius.circular(18.r),
+                  border: Border.all(color: const Color(0xFFDCEBE5)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0A5C4A).withValues(alpha: 0.06),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
-                    SizedBox(width: 12.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 8.w, vertical: 3.h),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(18.r)),
+                          child: ImageCase(
+                            url: heroImage,
+                            width: double.infinity,
+                            height: 185.h,
+                            fit: BoxFit.cover,
+                            fallbackIcon: Icons.home_work_rounded,
+                          ),
+                        ),
+                        Positioned(
+                          top: 12.h,
+                          right: 12.w,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
                             decoration: BoxDecoration(
                               color: isConfirmed
                                   ? const Color(0xFFE6F4EA)
                                   : const Color(0xFFFEF3C7),
-                              borderRadius: BorderRadius.circular(6.r),
+                              borderRadius: BorderRadius.circular(20.r),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.12),
+                                  blurRadius: 8,
+                                ),
+                              ],
                             ),
-                            child: Text(
-                              isConfirmed ? 'Visit Confirmed' : 'Under Review',
-                              style: GoogleFonts.poppins(
-                                fontSize: 9.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: isConfirmed
-                                    ? const Color(0xFF0A5C4A)
-                                    : const Color(0xFFB45309),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6.w,
+                                  height: 6.w,
+                                  decoration: BoxDecoration(
+                                    color: isConfirmed
+                                        ? const Color(0xFF0A5C4A)
+                                        : const Color(0xFFD97706),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                SizedBox(width: 5.w),
+                                Text(
+                                  statusText,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.w700,
+                                    color: isConfirmed
+                                        ? const Color(0xFF0A5C4A)
+                                        : const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (category.isNotEmpty)
+                          Positioned(
+                            top: 12.h,
+                            left: 12.w,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(14.r),
+                              ),
+                              child: Text(
+                                _formatLabel(category, fallback: category),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
-                          SizedBox(height: 4.h),
-                          Text(
-                            propertyTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                              fontSize: 14.sp,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0F172A),
+                      ],
+                    ),
+                    if (images.length > 1)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 0),
+                        child: SizedBox(
+                          height: 54.h,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: images.length > 6 ? 6 : images.length,
+                            separatorBuilder: (_, __) => SizedBox(width: 8.w),
+                            itemBuilder: (_, idx) => ClipRRect(
+                              borderRadius: BorderRadius.circular(10.r),
+                              child: ImageCase(
+                                url: images[idx],
+                                width: 64.w,
+                                height: 54.h,
+                                fit: BoxFit.cover,
+                                fallbackIcon: Icons.image_outlined,
+                              ),
                             ),
                           ),
-                          if (locality.isNotEmpty) ...[
-                            SizedBox(height: 2.h),
+                        ),
+                      ),
+                    Padding(
+                      padding: EdgeInsets.all(14.w),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            propertyTitle,
+                            style: GoogleFonts.poppins(
+                              fontSize: 15.sp,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF0F172A),
+                              height: 1.3,
+                            ),
+                          ),
+                          if (price != null && price > 0) ...[
+                            SizedBox(height: 4.h),
                             Text(
-                              locality,
+                              formatPrice(price),
                               style: GoogleFonts.poppins(
-                                  fontSize: 11.sp,
-                                  color: const Color(0xFF64748B)),
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF0A5C4A),
+                              ),
+                            ),
+                          ],
+                          if (locationLabel.isNotEmpty) ...[
+                            SizedBox(height: 5.h),
+                            Row(
+                              children: [
+                                Icon(Icons.location_on_outlined,
+                                    size: 14.sp, color: const Color(0xFF64748B)),
+                                SizedBox(width: 4.w),
+                                Expanded(
+                                  child: Text(
+                                    locationLabel,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11.5.sp,
+                                      color: const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (specItems.isNotEmpty) ...[
+                            SizedBox(height: 10.h),
+                            Wrap(
+                              spacing: 8.w,
+                              runSpacing: 6.h,
+                              children: specItems
+                                  .map(
+                                    (s) => Container(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 10.w, vertical: 5.h),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF4F8F7),
+                                        borderRadius: BorderRadius.circular(10.r),
+                                        border: Border.all(
+                                            color: const Color(0xFFDCEBE5)),
+                                      ),
+                                      child: Text(
+                                        s,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 10.5.sp,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
                             ),
                           ],
                         ],
@@ -6347,6 +6976,359 @@ class VisitDetailsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              SizedBox(height: 14.h),
+
+              // Visit Schedule & Summary
+              _sectionCard(
+                title: 'Visit Schedule',
+                icon: Icons.calendar_month_rounded,
+                child: Column(
+                  children: [
+                    if ((visit.visitId ?? '').trim().isNotEmpty)
+                      _infoRow('Visit ID', visit.visitId!.trim(),
+                          valueColor: const Color(0xFF0A5C4A)),
+                    if ((snap?.propertyCode ?? '').trim().isNotEmpty)
+                      _infoRow('Property Code', snap!.propertyCode!.trim()),
+                    if ((visit.requestedVisitAt ?? '').trim().isNotEmpty)
+                      _infoRow('Requested Slot',
+                          _formatDateTime(visit.requestedVisitAt)),
+                    if ((visit.approvedVisitAt ?? '').trim().isNotEmpty)
+                      _infoRow('Confirmed Slot',
+                          _formatDateTime(visit.approvedVisitAt),
+                          valueColor: const Color(0xFF0A5C4A)),
+                    if ((visit.completedAt ?? '').trim().isNotEmpty)
+                      _infoRow(
+                          'Completed At', _formatDateTime(visit.completedAt)),
+                    if ((visit.status ?? '').trim().isNotEmpty)
+                      _infoRow('Visit Status',
+                          _formatLabel(visit.status, fallback: visit.status!)),
+                    if ((visit.approvalStatus ?? '').trim().isNotEmpty)
+                      _infoRow(
+                          'Approval Status',
+                          _formatLabel(visit.approvalStatus,
+                              fallback: visit.approvalStatus!)),
+                    if ((visit.outcome ?? '').trim().isNotEmpty)
+                      _infoRow('Outcome',
+                          _formatLabel(visit.outcome, fallback: visit.outcome!)),
+                    if ((visit.requestSource ?? '').trim().isNotEmpty)
+                      _infoRow('Source', visit.requestSource!.trim()),
+                    if ((visit.createdAt ?? '').trim().isNotEmpty)
+                      _infoRow('Booked On', _formatDateTime(visit.createdAt)),
+                  ],
+                ),
+              ),
+
+              // Assigned Partner Card
+              if (partner != null &&
+                  ((partner.name ?? '').trim().isNotEmpty ||
+                      (partner.phone ?? '').trim().isNotEmpty))
+                _sectionCard(
+                  title: 'Assigned Partner',
+                  icon: Icons.support_agent_rounded,
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22.r,
+                        backgroundColor:
+                            const Color(0xFF0A5C4A).withValues(alpha: 0.12),
+                        child: Icon(Icons.person_rounded,
+                            color: const Color(0xFF0A5C4A), size: 22.sp),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              (partner.name ?? '').trim().isNotEmpty
+                                  ? partner.name!.trim()
+                                  : 'Assigned Partner',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13.sp,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0F172A),
+                              ),
+                            ),
+                            if ((partner.partnerType ?? '').trim().isNotEmpty)
+                              Text(
+                                _formatLabel(partner.partnerType,
+                                    fallback: partner.partnerType!),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.5.sp,
+                                  color: const Color(0xFF64748B),
+                                ),
+                              ),
+                            if ((partner.phone ?? '').trim().isNotEmpty)
+                              Text(
+                                partner.phone!.trim(),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.sp,
+                                  fontWeight: FontWeight.w500,
+                                  color: const Color(0xFF0A5C4A),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if ((partner.phone ?? '').trim().isNotEmpty) ...[
+                        InkWell(
+                          onTap: () => launchUrl(
+                              Uri.parse('tel:${partner.phone!.trim()}')),
+                          borderRadius: BorderRadius.circular(20.r),
+                          child: Container(
+                            padding: EdgeInsets.all(9.w),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: const Color(0xFFD9EAE3)),
+                            ),
+                            child: Icon(Icons.phone_outlined,
+                                size: 17.sp, color: const Color(0xFF0A5C4A)),
+                          ),
+                        ),
+                        SizedBox(width: 8.w),
+                        InkWell(
+                          onTap: () => launchUrl(
+                            Uri.parse(
+                              'https://wa.me/${partner.phone!.replaceAll(RegExp(r'[^0-9]'), '')}',
+                            ),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          borderRadius: BorderRadius.circular(20.r),
+                          child: Container(
+                            padding: EdgeInsets.all(9.w),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFE6F4EA),
+                              shape: BoxShape.circle,
+                            ),
+                            child: SvgPicture.asset(
+                              'assets/icons/whatsapp.svg',
+                              width: 18.sp,
+                              height: 18.sp,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+              // Notes & Remarks
+              if (remarksList.isNotEmpty)
+                _sectionCard(
+                  title: 'Notes & Updates',
+                  icon: Icons.notes_rounded,
+                  child: Column(
+                    children: remarksList
+                        .map(
+                          (entry) => Container(
+                            width: double.infinity,
+                            margin: EdgeInsets.only(bottom: 8.h),
+                            padding: EdgeInsets.all(10.w),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF4F8F7),
+                              borderRadius: BorderRadius.circular(10.r),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.key,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0A5C4A),
+                                  ),
+                                ),
+                                SizedBox(height: 2.h),
+                                Text(
+                                  entry.value,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11.5.sp,
+                                    color: const Color(0xFF334155),
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+
+              // Buyer Details
+              if (buyer != null &&
+                  ((buyer.name ?? '').trim().isNotEmpty ||
+                      (buyer.phone ?? '').trim().isNotEmpty))
+                _sectionCard(
+                  title: 'Visitor Details',
+                  icon: Icons.badge_outlined,
+                  child: Column(
+                    children: [
+                      if ((buyer.name ?? '').trim().isNotEmpty)
+                        _infoRow('Name', buyer.name!.trim()),
+                      if ((buyer.phone ?? '').trim().isNotEmpty)
+                        _infoRow('Phone', buyer.phone!.trim()),
+                      if ((buyer.email ?? '').trim().isNotEmpty)
+                        _infoRow('Email', buyer.email!.trim()),
+                      if ((buyer.city ?? '').trim().isNotEmpty)
+                        _infoRow('City', buyer.city!.trim()),
+                    ],
+                  ),
+                ),
+
+              // Visit Timeline / History
+              if (visit.history != null && visit.history!.isNotEmpty)
+                _sectionCard(
+                  title: 'Visit Timeline',
+                  icon: Icons.timeline_rounded,
+                  child: Column(
+                    children: List.generate(visit.history!.length, (i) {
+                      final h = visit.history![i];
+                      final isLast = i == visit.history!.length - 1;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Column(
+                            children: [
+                              Container(
+                                width: 12.w,
+                                height: 12.w,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isLast
+                                      ? const Color(0xFF0A5C4A)
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              if (!isLast)
+                                Container(
+                                  width: 2.w,
+                                  height: 32.h,
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                            ],
+                          ),
+                          SizedBox(width: 10.w),
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: isLast ? 0 : 12.h),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _formatLabel(
+                                      h.action ?? h.toStatus,
+                                      fallback: 'Status Updated',
+                                    ),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12.sp,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  if ((h.remarks ?? '').trim().isNotEmpty)
+                                    Text(
+                                      h.remarks!.trim(),
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 10.5.sp,
+                                        color: const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  if ((h.updatedAt ?? '').trim().isNotEmpty)
+                                    Text(
+                                      _formatDateTime(h.updatedAt),
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 10.sp,
+                                        color: const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+
+              // Action Buttons
+              Row(
+                children: [
+                  if (hasCoords) ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                              'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: Icon(Icons.directions_rounded, size: 17.sp),
+                        label: Text(
+                          'Directions',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.5.sp,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF0A5C4A),
+                          side: const BorderSide(color: Color(0xFF0A5C4A)),
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 10.w),
+                  ],
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        final propArg = known ??
+                            {
+                              '_id': visit.propertyId ?? '',
+                              'propertyId': visit.propertyId ?? '',
+                              'title': propertyTitle,
+                              'city': snap?.city ?? '',
+                              'locality': snap?.locality ?? '',
+                              'address': snap?.address ?? '',
+                              'images': images,
+                            };
+                        Get.toNamed(
+                          AppRoutes.propertyDetails,
+                          arguments: {
+                            'propertyId': visit.propertyId ?? '',
+                            'property': propArg,
+                          },
+                        );
+                      },
+                      icon: Icon(Icons.home_work_outlined, size: 17.sp),
+                      label: Text(
+                        'View Property',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A5C4A),
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        elevation: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 16.h),
             ],
           ),
         ),
@@ -7311,13 +8293,335 @@ class _SimilarPropertiesScreen extends StatelessWidget {
   }
 }
 
-void _showEnquirySentPopupDialog() {
+class _PartnerPromoteSlider extends StatefulWidget {
+  final Map<String, dynamic> propertyMap;
+  const _PartnerPromoteSlider({required this.propertyMap});
+
+  @override
+  State<_PartnerPromoteSlider> createState() => _PartnerPromoteSliderState();
+}
+
+class _PartnerPromoteSliderState extends State<_PartnerPromoteSlider> {
+  final PageController _pageController = PageController();
+  Timer? _autoTimer;
+  int _activeIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_pageController.hasClients || !mounted) return;
+      final next = (_activeIndex + 1) % 2;
+      _pageController.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildBannerCard({
+    required List<Color> gradientColors,
+    required IconData leadingIcon,
+    required String title,
+    required String subtitle,
+    required String badgeText,
+    required String buttonLabel,
+    required IconData bgMainIcon,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: EdgeInsets.symmetric(horizontal: 2.w),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: gradientColors,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20.r),
+          boxShadow: [
+            BoxShadow(
+              color: gradientColors.first.withValues(alpha: 0.28),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            // Decorative glass house/badge + rising chart bars on bottom-right
+            Positioned(
+              right: 12.w,
+              bottom: -6.h,
+              child: Opacity(
+                opacity: 0.16,
+                child: Icon(
+                  bgMainIcon,
+                  size: 108.sp,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 18.w,
+              bottom: 12.h,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _bar(16.h, 11.w, 0.22),
+                  SizedBox(width: 5.w),
+                  _bar(28.h, 11.w, 0.30),
+                  SizedBox(width: 5.w),
+                  _bar(42.h, 11.w, 0.38),
+                  SizedBox(width: 5.w),
+                  _bar(56.h, 11.w, 0.48),
+                ],
+              ),
+            ),
+            Positioned(
+              right: 26.w,
+              bottom: 34.h,
+              child: Transform.rotate(
+                angle: -0.35,
+                child: Icon(
+                  Icons.trending_up_rounded,
+                  size: 46.sp,
+                  color: const Color(0xFF86EFAC).withValues(alpha: 0.65),
+                ),
+              ),
+            ),
+            // Angled yellow promo pill
+            Positioned(
+              right: 14.w,
+              top: 26.h,
+              child: Transform.rotate(
+                angle: -0.14,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFACC15),
+                    borderRadius: BorderRadius.circular(14.r),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.16),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    badgeText,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 9.sp,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0B1B2E),
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Content
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 16.h, 118.w, 16.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(6.r),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFACC15).withValues(alpha: 0.22),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          leadingIcon,
+                          size: 18.sp,
+                          color: const Color(0xFFFACC15),
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 15.sp,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 6.h),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.sp,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      height: 1.3,
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 7.h),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24.r),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.star_rounded,
+                          size: 15.sp,
+                          color: gradientColors.first,
+                        ),
+                        SizedBox(width: 5.w),
+                        Text(
+                          buttonLabel,
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.5.sp,
+                            fontWeight: FontWeight.w800,
+                            color: gradientColors.first,
+                          ),
+                        ),
+                        SizedBox(width: 2.w),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16.sp,
+                          color: gradientColors.first,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(double h, double w, double alpha) {
+    return Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: const Color(0xFF6EE7B7).withValues(alpha: alpha),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(4.r)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final partnerProp = widget.propertyMap.isNotEmpty
+        ? PartnerProperty(Map<String, dynamic>.from(widget.propertyMap))
+        : null;
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 158.h,
+          child: PageView(
+            controller: _pageController,
+            onPageChanged: (i) => setState(() => _activeIndex = i),
+            children: [
+              _buildBannerCard(
+                gradientColors: const [
+                  Color(0xFF025E3A),
+                  Color(0xFF024B2F),
+                  Color(0xFF013823),
+                ],
+                leadingIcon: Icons.home_rounded,
+                title: 'Promote Your Property',
+                subtitle:
+                    'Get higher visibility, more enquiries and better offers for your property.',
+                badgeText: 'Boost\nYour Profit',
+                buttonLabel: 'Explore',
+                bgMainIcon: Icons.home_work_rounded,
+                onTap: () => Get.to(
+                  () => BoostPropertyScreen(
+                    property: partnerProp,
+                    initialTabIndex: 0,
+                  ),
+                ),
+              ),
+              _buildBannerCard(
+                gradientColors: const [
+                  Color(0xFF04514B),
+                  Color(0xFF063D44),
+                  Color(0xFF082A36),
+                ],
+                leadingIcon: Icons.workspace_premium_rounded,
+                title: 'Promote Your Profile',
+                subtitle:
+                    'Stand out as a Top Partner, earn verified trust & get more direct buyer leads.',
+                badgeText: 'Top\nPartner',
+                buttonLabel: 'Boost Now',
+                bgMainIcon: Icons.verified_user_rounded,
+                onTap: () => Get.to(
+                  () => const BoostPropertyScreen(initialTabIndex: 1),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 8.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(2, (i) {
+            final isSel = _activeIndex == i;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              margin: EdgeInsets.symmetric(horizontal: 3.w),
+              width: isSel ? 20.w : 6.w,
+              height: 5.h,
+              decoration: BoxDecoration(
+                color: isSel ? const Color(0xFF025E3A) : const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(3.r),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+}
+
+void _showEnquirySentPopupDialog({bool isAlreadySent = false}) {
   Get.dialog(
     CupertinoAlertDialog(
       title: Padding(
         padding: EdgeInsets.only(bottom: 4.h),
         child: Text(
-          'Your enquiry has been sent',
+          isAlreadySent ? 'Enquiry already sent' : 'Your enquiry has been sent',
           textAlign: TextAlign.center,
           style: GoogleFonts.inter(
             fontSize: 16.sp,
@@ -7329,7 +8633,9 @@ void _showEnquirySentPopupDialog() {
       content: Padding(
         padding: EdgeInsets.only(top: 4.h),
         child: Text(
-          'A verified DigiNiwas Partner has received your enquiry and will contact you about this property.',
+          isAlreadySent
+              ? 'You have already sent an enquiry for this property. Our verified DigiNiwas Partner will contact you soon.'
+              : 'A verified DigiNiwas Partner has received your enquiry and will contact you about this property.',
           textAlign: TextAlign.center,
           style: GoogleFonts.inter(
             fontSize: 13.sp,

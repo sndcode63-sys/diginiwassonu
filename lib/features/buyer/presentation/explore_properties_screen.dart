@@ -55,6 +55,7 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
   BitmapDescriptor? _selectedMarkerIcon;
   Map<String, dynamic>? _popupProperty;
   Offset? _popupOffset;
+  bool _isMarkerTapAnimating = false;
 
   @override
   void initState() {
@@ -448,6 +449,13 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
                   props,
                   isLocationFallback: isLocationFallback,
                 ),
+
+              // Floating List Property Button (moved from Buyer Property Details screen)
+              Positioned(
+                right: 16.w,
+                bottom: _isMapMode ? 246.h : 74.h,
+                child: _buildListPropertyButton(),
+              ),
 
               // Bottom Floating Pill Bar (List | Map | Sort)
               Positioned(
@@ -1275,7 +1283,11 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
   // ---------------------------------------------------------------
   Widget _buildMapView(List<Map<String, dynamic>> props) {
     final userCoord = _c.userCoordinates.value ?? const LatLng(26.9124, 75.7873);
-    final mapProps = List<Map<String, dynamic>>.from(props)
+    final mapProps = props.where((p) {
+      final la = _lat(p);
+      final ln = _lng(p);
+      return la != null && ln != null && !(la == 0 && ln == 0);
+    }).toList()
       ..sort((a, b) {
         final da = _c.computeDistanceKm(_lat(a), _lng(a)) ?? 99999;
         final db = _c.computeDistanceKm(_lat(b), _lng(b)) ?? 99999;
@@ -1284,41 +1296,49 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
 
     final safeIdx = mapProps.isEmpty ? 0 : _mapSelectedIndex.clamp(0, mapProps.length - 1);
     final markers = <Marker>{};
-    for (int i = 0; i < mapProps.length; i++) {
-      final p = mapProps[i];
-      final la = _lat(p);
-      final ln = _lng(p);
-      if (la == null || ln == null || (la == 0 && ln == 0)) continue;
-      final isSelected = i == safeIdx;
-      final icon = isSelected
-          ? (_selectedMarkerIcon ?? _markerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure))
-          : (_markerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen));
-      markers.add(
-        Marker(
-          markerId: MarkerId(_propId(p).isNotEmpty ? _propId(p) : 'm_$i'),
-          position: LatLng(la, ln),
-          icon: icon,
-          anchor: const Offset(0.5, 0.5),
-          zIndexInt: isSelected ? 2 : 1,
-          onTap: () {
-            setState(() {
-              _mapSelectedIndex = i;
-              _popupProperty = p;
-            });
-            _mapCtrl?.animateCamera(CameraUpdate.newLatLng(LatLng(la, ln))).then((_) {
+    if (_markerIcon != null) {
+      for (int i = 0; i < mapProps.length; i++) {
+        final p = mapProps[i];
+        final la = _lat(p)!;
+        final ln = _lng(p)!;
+        final isSelected = i == safeIdx;
+        final icon = isSelected
+            ? (_selectedMarkerIcon ?? _markerIcon!)
+            : _markerIcon!;
+        markers.add(
+          Marker(
+            markerId: MarkerId(_propId(p).isNotEmpty ? _propId(p) : 'm_$i'),
+            position: LatLng(la, ln),
+            icon: icon,
+            anchor: const Offset(0.5, 0.5),
+            zIndexInt: isSelected ? 2 : 1,
+            onTap: () {
+              setState(() {
+                _mapSelectedIndex = i;
+                _popupProperty = p;
+                _isMarkerTapAnimating = true;
+              });
+              _mapCtrl?.animateCamera(CameraUpdate.newLatLng(LatLng(la, ln))).then((_) {
+                _updateExplorePopupOffset();
+              });
               _updateExplorePopupOffset();
-            });
-            _updateExplorePopupOffset();
-            if (_mapPageCtrl.hasClients) {
-              _mapPageCtrl.animateToPage(
-                i,
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-              );
-            }
-          },
-        ),
-      );
+              if (_mapPageCtrl.hasClients) {
+                _mapPageCtrl
+                    .animateToPage(
+                  i,
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                )
+                    .whenComplete(() {
+                  _isMarkerTapAnimating = false;
+                });
+              } else {
+                _isMarkerTapAnimating = false;
+              }
+            },
+          ),
+        );
+      }
     }
 
     return Stack(
@@ -1377,24 +1397,44 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
               controller: _mapPageCtrl,
               itemCount: mapProps.length,
               onPageChanged: (idx) {
-                setState(() => _mapSelectedIndex = idx);
-                final la = _lat(mapProps[idx]);
-                final ln = _lng(mapProps[idx]);
+                if (_isMarkerTapAnimating) return;
+                if (idx < 0 || idx >= mapProps.length) return;
+                final selected = mapProps[idx];
+                setState(() {
+                  _mapSelectedIndex = idx;
+                  _popupProperty = selected;
+                });
+                final la = _lat(selected);
+                final ln = _lng(selected);
                 if (la != null && ln != null && !(la == 0 && ln == 0)) {
-                  _mapCtrl?.animateCamera(CameraUpdate.newLatLng(LatLng(la, ln)));
+                  _mapCtrl
+                      ?.animateCamera(CameraUpdate.newLatLng(LatLng(la, ln)))
+                      .then((_) => _updateExplorePopupOffset());
+                  _updateExplorePopupOffset();
                 }
               },
               itemBuilder: (_, idx) {
                 final item = mapProps[idx];
+                final isSelected = idx == safeIdx;
                 final p = _propPrice(item);
                 final loc = _propLocality(item);
                 final distKm = _c.computeDistanceKm(_lat(item), _lng(item));
                 return Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6.w),
-                  child: BuyerMorphicCard(
-                    onTap: () => _openDetails(item),
-                    padding: EdgeInsets.all(11.w),
-                    child: Column(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18.r),
+                      border: Border.all(
+                        color: isSelected
+                            ? BuyerMorphicTheme.primaryGreen
+                            : Colors.transparent,
+                        width: isSelected ? 1.8 : 0,
+                      ),
+                    ),
+                    child: BuyerMorphicCard(
+                      onTap: () => _openDetails(item),
+                      padding: EdgeInsets.all(11.w),
+                      child: Column(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1489,6 +1529,7 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
                         ),
                       ],
                     ),
+                    ),
                   ),
                 );
               },
@@ -1528,6 +1569,43 @@ class _ExplorePropertiesScreenState extends State<ExplorePropertiesScreen> {
   // ---------------------------------------------------------------
   //  FLOATING PILL BAR (List | Map | Sort)
   // ---------------------------------------------------------------
+  Widget _buildListPropertyButton() {
+    return SizedBox(
+      height: 36.h,
+      child: Material(
+        color: BuyerMorphicTheme.primaryGreen.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(20.r),
+        elevation: 4,
+        shadowColor: Colors.black26,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20.r),
+          onTap: () => Get.toNamed(
+            AppRoutes.chooseRole,
+            arguments: {'preselect': 'seller'},
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14.w),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add_home_work_outlined, size: 15.sp, color: Colors.white),
+                SizedBox(width: 6.w),
+                Text(
+                  'List Property',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildFloatingPillBar() {
     return Container(
       padding: EdgeInsets.all(5.r),

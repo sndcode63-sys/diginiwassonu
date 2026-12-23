@@ -7,9 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
+import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../features/partner/controllers/partner_home_controller.dart';
 import '../../../features/partner/models/partner_models.dart';
+import 'partner_bottom_sheets.dart';
 import 'widgets/partner_ui.dart';
 
 class TaskScreen extends StatefulWidget {
@@ -29,7 +31,6 @@ class _TaskScreenState extends State<TaskScreen> {
   final List<String> _filters = [
     'All',
     'Pending Visits',
-    'In Progress',
     'Unassigned',
   ];
 
@@ -49,24 +50,21 @@ class _TaskScreenState extends State<TaskScreen> {
       backgroundColor: const Color(0xFFF6FAF8),
       body: Obx(() {
         final unassigned = c.unassignedProperties;
-        final pendingVisits = c.partnerUpcomingVisitsCount;
-        final totalVisits = c.visits.length;
+        final pendingList = c.visits
+            .where((v) =>
+                v.status.toLowerCase().contains('schedul') ||
+                v.status.toLowerCase().contains('pend') ||
+                v.status.toLowerCase().contains('request'))
+            .toList();
+        final completedCount = c.visits
+            .where((v) => v.status.toLowerCase().contains('complete'))
+            .length;
+        final pendingVisits = pendingList.length;
         final unassignedCount = unassigned.length;
 
         List<PartnerVisit> visits = c.visits;
-        if (_selectedFilter == 'In Progress') {
-          visits = c.visits
-              .where((v) =>
-          !v.status.toLowerCase().contains('complete') &&
-              !v.status.toLowerCase().contains('cancel'))
-              .toList();
-        } else if (_selectedFilter == 'Pending Visits') {
-          visits = c.visits
-              .where((v) =>
-          v.status.toLowerCase().contains('schedul') ||
-              v.status.toLowerCase().contains('pend') ||
-              v.status.toLowerCase().contains('request'))
-              .toList();
+        if (_selectedFilter == 'Pending Visits') {
+          visits = pendingList;
         } else if (_selectedFilter == 'Unassigned') {
           visits = [];
         }
@@ -108,15 +106,15 @@ class _TaskScreenState extends State<TaskScreen> {
                             ),
                             SizedBox(width: 8.w),
                             _metricCounter(
-                              label: 'Active Visits',
-                              value: '$totalVisits',
-                              icon: Icons.assignment_outlined,
+                              label: 'Completed',
+                              value: '$completedCount',
+                              icon: Icons.task_alt_rounded,
                               color: _darkGreen,
                               bgColor: const Color(0xFFDCFCE7),
                               colors: SellerStatPalettes.palette2,
                               phaseOffset: 0.33,
                               onTap: () => setState(
-                                      () => _selectedFilter = 'In Progress'),
+                                      () => _selectedFilter = 'All'),
                             ),
                             SizedBox(width: 8.w),
                             _metricCounter(
@@ -425,6 +423,7 @@ class _TaskScreenState extends State<TaskScreen> {
       PartnerHomeController c,
       PartnerVisit v,
       ) {
+    final propertyImg = c.resolveVisitPropertyImage(v);
     return InkWell(
       onTap: () => _showContactBuyerSheet(context, v),
       borderRadius: BorderRadius.circular(20.r),
@@ -440,75 +439,103 @@ class _TaskScreenState extends State<TaskScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12.r),
+                  child: ImageCase(
+                    url: propertyImg.isNotEmpty ? propertyImg : null,
+                    width: 68.w,
+                    height: 68.w,
+                    fit: BoxFit.cover,
+                    fallbackIcon: Icons.home_work_rounded,
+                  ),
+                ),
+                SizedBox(width: 12.w),
                 Expanded(
-                  child: Text(
-                    v.propertyTitle,
-                    style: TextStyle(
-                      fontSize: 13.5.sp,
-                      fontWeight: FontWeight.w800,
-                      color: _navy,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 4.h),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(10.r),
-                  ),
-                  child: Text(
-                    v.status,
-                    style: TextStyle(
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF15803D),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 6.h),
-            Row(
-              children: [
-                Icon(
-                  Icons.person_outline_rounded,
-                  size: 13.sp,
-                  color: PartnerColors.textSecondary,
-                ),
-                SizedBox(width: 4.w),
-                Text(
-                  v.buyerName,
-                  style: TextStyle(
-                    fontSize: 11.5.sp,
-                    fontWeight: FontWeight.w600,
-                    color: _navy,
-                  ),
-                ),
-                SizedBox(width: 8.w),
-                Text(
-                  '•',
-                  style: TextStyle(
-                    fontSize: 11.sp,
-                    color: PartnerColors.textSecondary,
-                  ),
-                ),
-                SizedBox(width: 8.w),
-                Icon(
-                  Icons.calendar_today_outlined,
-                  size: 12.sp,
-                  color: PartnerColors.textSecondary,
-                ),
-                SizedBox(width: 4.w),
-                Expanded(
-                  child: Text(
-                    v.formattedScheduledAt,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontSize: 11.sp,
-                      color: PartnerColors.textSecondary,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              v.propertyTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                fontWeight: FontWeight.w800,
+                                color: _navy,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 6.w),
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.5.h),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCFCE7),
+                              borderRadius: BorderRadius.circular(10.r),
+                            ),
+                            child: Text(
+                              v.status,
+                              style: TextStyle(
+                                fontSize: 9.5.sp,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF15803D),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 5.h),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.person_outline_rounded,
+                            size: 13.sp,
+                            color: PartnerColors.textSecondary,
+                          ),
+                          SizedBox(width: 4.w),
+                          Flexible(
+                            child: Text(
+                              v.buyerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.w600,
+                                color: _navy,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 3.h),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today_outlined,
+                            size: 11.5.sp,
+                            color: PartnerColors.textSecondary,
+                          ),
+                          SizedBox(width: 4.w),
+                          Expanded(
+                            child: Text(
+                              v.formattedScheduledAt,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5.sp,
+                                color: PartnerColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -577,32 +604,71 @@ class _TaskScreenState extends State<TaskScreen> {
               ),
             ],
             SizedBox(height: 12.h),
-            SizedBox(
-              width: double.infinity,
-              height: 40.h,
-              child: ElevatedButton.icon(
-                onPressed: () => _showContactBuyerSheet(context, v),
-                icon: const Icon(
-                  Icons.phone_in_talk_rounded,
-                  size: 15,
-                  color: Colors.white,
-                ),
-                label: Text(
-                  'Contact Buyer',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 38.h,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _showContactBuyerSheet(context, v),
+                      icon: const Icon(
+                        Icons.phone_in_talk_rounded,
+                        size: 15,
+                        color: Colors.white,
+                      ),
+                      label: Text(
+                        'Contact Buyer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _darkGreen,
+                        padding: EdgeInsets.symmetric(horizontal: 8.w),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20.r),
+                        ),
+                        elevation: 0,
+                      ),
+                    ),
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _darkGreen,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18.r),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: SizedBox(
+                    height: 38.h,
+                    child: OutlinedButton.icon(
+                      onPressed: () => showRescheduleVisitSheet(context, visit: v),
+                      icon: Icon(
+                        Icons.calendar_month_rounded,
+                        size: 15.sp,
+                        color: _darkGreen,
+                      ),
+                      label: Text(
+                        'Reschedule Visit',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.w700,
+                          color: _darkGreen,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: _darkGreen),
+                        padding: EdgeInsets.symmetric(horizontal: 8.w),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20.r),
+                        ),
+                      ),
+                    ),
                   ),
-                  elevation: 0,
                 ),
-              ),
+              ],
             ),
           ],
         ),

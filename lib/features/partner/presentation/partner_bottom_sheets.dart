@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../controllers/partner_home_controller.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/widgets/app_toast.dart';
 import 'boost_property_screen.dart';
 
 import 'widgets/partner_ui.dart';
@@ -2559,10 +2560,26 @@ class _DelegatePropertySheetState extends State<_DelegatePropertySheet> {
 }
 
 // =============================================================================
-// UPDATE VISIT STATUS BOTTOM SHEET (PATCH /api/visits/:id/status)
+// UPDATE VISIT STATUS & RESCHEDULE BOTTOM SHEET (PATCH /api/visits/:id/review)
 // =============================================================================
 
 void showUpdateVisitStatusSheet(
+  BuildContext context, {
+  required PartnerVisit visit,
+  String initialStatus = 'Completed',
+}) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _UpdateVisitStatusSheet(
+      visit: visit,
+      initialStatus: initialStatus,
+    ),
+  );
+}
+
+void showRescheduleVisitSheet(
   BuildContext context, {
   required PartnerVisit visit,
 }) {
@@ -2570,24 +2587,446 @@ void showUpdateVisitStatusSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => _UpdateVisitStatusSheet(visit: visit),
+    builder: (ctx) => _RescheduleVisitWhatsAppSheet(visit: visit),
   );
+}
+
+class _RescheduleVisitWhatsAppSheet extends StatefulWidget {
+  final PartnerVisit visit;
+  const _RescheduleVisitWhatsAppSheet({required this.visit});
+
+  @override
+  State<_RescheduleVisitWhatsAppSheet> createState() =>
+      _RescheduleVisitWhatsAppSheetState();
+}
+
+class _RescheduleVisitWhatsAppSheetState
+    extends State<_RescheduleVisitWhatsAppSheet> {
+  late DateTime _selectedDate;
+  late TimeOfDay _selectedTime;
+  final TextEditingController _reasonCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final existing = DateTime.tryParse(widget.visit.scheduledAt)?.toLocal();
+    if (existing != null && existing.isAfter(now)) {
+      _selectedDate = DateTime(existing.year, existing.month, existing.day);
+      _selectedTime = TimeOfDay(hour: existing.hour, minute: existing.minute);
+    } else {
+      final tomorrow = now.add(const Duration(days: 1));
+      _selectedDate = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+      _selectedTime = const TimeOfDay(hour: 11, minute: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  DateTime get _combinedDateTime => DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        _selectedTime.hour,
+        _selectedTime.minute,
+      );
+
+  String _formatDate(DateTime d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  String _formatTime(TimeOfDay t) {
+    final h = t.hour == 0 ? 12 : (t.hour > 12 ? t.hour - 12 : t.hour);
+    final amPm = t.hour >= 12 ? 'PM' : 'AM';
+    return '$h:${t.minute.toString().padLeft(2, '0')} $amPm';
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isBefore(today) ? today : _selectedDate,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF0A5C4A),
+            onPrimary: Colors.white,
+            onSurface: Color(0xFF0B1B2E),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF0A5C4A),
+            onPrimary: Colors.white,
+            onSurface: Color(0xFF0B1B2E),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedTime = picked);
+    }
+  }
+
+  Future<void> _sendOnWhatsApp() async {
+    final reason = _reasonCtrl.text.trim();
+    final dt = _combinedDateTime;
+    Navigator.pop(context);
+    await _redirectRescheduleToWhatsApp(
+      widget.visit,
+      dt,
+      reason: reason.isNotEmpty ? reason : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.visit;
+    return Container(
+      padding: EdgeInsets.only(
+        left: 20.w,
+        right: 20.w,
+        top: 16.h,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 22.h,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40.w,
+                height: 4.h,
+                margin: EdgeInsets.only(bottom: 12.h),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Reschedule Visit',
+                  style: TextStyle(
+                    fontSize: 16.5.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFF0B1B2E),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F8F7),
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: const Color(0xFFD9EAE3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    v.propertyTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0B1B2E),
+                    ),
+                  ),
+                  SizedBox(height: 4.h),
+                  Text(
+                    'Buyer: ${v.buyerName}${v.buyerPhone.isNotEmpty ? ' • ${v.buyerPhone}' : ''}',
+                    style: TextStyle(
+                      fontSize: 11.sp,
+                      color: PartnerColors.textSecondary,
+                    ),
+                  ),
+                  if (v.scheduledAt.trim().isNotEmpty) ...[
+                    SizedBox(height: 6.h),
+                    Row(
+                      children: [
+                        Icon(Icons.history_rounded, size: 14.sp, color: const Color(0xFFB45309)),
+                        SizedBox(width: 5.w),
+                        Expanded(
+                          child: Text(
+                            'Previous Slot: ${v.formattedScheduledAt}',
+                            style: TextStyle(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFB45309),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(height: 16.h),
+            Text(
+              'Select New Date & Time',
+              style: TextStyle(
+                fontSize: 12.5.sp,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF0B1B2E),
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(12.r),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 13.h),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF4F8F7),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(color: const Color(0xFF0A5C4A).withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_month_rounded, size: 18.sp, color: const Color(0xFF0A5C4A)),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Text(
+                              _formatDate(_selectedDate),
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0B1B2E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: InkWell(
+                    onTap: _pickTime,
+                    borderRadius: BorderRadius.circular(12.r),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 13.h),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF4F8F7),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(color: const Color(0xFF0A5C4A).withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.access_time_rounded, size: 18.sp, color: const Color(0xFF0A5C4A)),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Text(
+                              _formatTime(_selectedTime),
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0B1B2E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 14.h),
+            Text(
+              'Note / Reason (Optional)',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF0B1B2E),
+              ),
+            ),
+            SizedBox(height: 6.h),
+            TextField(
+              controller: _reasonCtrl,
+              maxLines: 2,
+              decoration: InputDecoration(
+                hintText: 'e.g. Shifting visit slot as requested.',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10.r)),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10.r),
+                  borderSide: const BorderSide(color: Color(0xFF0A5C4A)),
+                ),
+              ),
+            ),
+            SizedBox(height: 18.h),
+            SizedBox(
+              width: double.infinity,
+              height: 46.h,
+              child: ElevatedButton(
+                onPressed: _sendOnWhatsApp,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0A5C4A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                  elevation: 0,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SvgPicture.asset(
+                      'assets/icons/whatsapp.svg',
+                      width: 19.sp,
+                      height: 19.sp,
+                    ),
+                    SizedBox(width: 8.w),
+                    Text(
+                      'Send Reschedule on WhatsApp',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _redirectRescheduleToWhatsApp(
+  PartnerVisit visit,
+  DateTime newDateTime, {
+  String? reason,
+}) async {
+  // Always send reschedule details to DigiNiwas official WhatsApp: 9977470150
+  const waPhone = '919977470150';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final h = newDateTime.hour == 0 ? 12 : (newDateTime.hour > 12 ? newDateTime.hour - 12 : newDateTime.hour);
+  final amPm = newDateTime.hour >= 12 ? 'PM' : 'AM';
+  final dateStr = '${newDateTime.day} ${months[newDateTime.month - 1]} ${newDateTime.year}';
+  final timeStr = '$h:${newDateTime.minute.toString().padLeft(2, '0')} $amPm';
+  final buffer = StringBuffer()
+    ..writeln('*Site Visit Reschedule Request*')
+    ..writeln();
+  if (visit.visitCode.isNotEmpty) {
+    buffer.writeln('• *Visit ID:* ${visit.visitCode}');
+  }
+  buffer.writeln('• *Property:* ${visit.propertyTitle}');
+  if (visit.propertyCity.isNotEmpty) {
+    buffer.writeln('• *City:* ${visit.propertyCity}');
+  }
+  buffer.writeln('• *Buyer Name:* ${visit.buyerName}');
+  if (visit.buyerPhone.trim().isNotEmpty) {
+    buffer.writeln('• *Buyer Phone:* ${visit.buyerPhone.trim()}');
+  }
+  if (visit.scheduledAt.trim().isNotEmpty) {
+    buffer.writeln('• *Previous Slot:* ${visit.formattedScheduledAt}');
+  }
+  buffer
+    ..writeln('• *New Date:* $dateStr')
+    ..writeln('• *New Time:* $timeStr');
+  if (visit.partnerName.trim().isNotEmpty) {
+    buffer.writeln('• *Partner:* ${visit.partnerName.trim()}${visit.partnerCode.isNotEmpty ? ' (${visit.partnerCode})' : ''}');
+  }
+  if (reason != null && reason.trim().isNotEmpty) {
+    buffer.writeln('• *Reason / Notes:* ${reason.trim()}');
+  }
+  buffer
+    ..writeln()
+    ..writeln('Please update and confirm this rescheduled visit.');
+
+  final uri = Uri.parse(
+    'https://wa.me/$waPhone?text=${Uri.encodeComponent(buffer.toString())}',
+  );
+  try {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    AppToast.showError('Could not open WhatsApp.');
+  }
 }
 
 class _UpdateVisitStatusSheet extends StatefulWidget {
   final PartnerVisit visit;
-  const _UpdateVisitStatusSheet({required this.visit});
+  final String initialStatus;
+  const _UpdateVisitStatusSheet({
+    required this.visit,
+    this.initialStatus = 'Completed',
+  });
 
   @override
   State<_UpdateVisitStatusSheet> createState() => _UpdateVisitStatusSheetState();
 }
 
 class _UpdateVisitStatusSheetState extends State<_UpdateVisitStatusSheet> {
-  String _selectedStatus = 'Completed';
+  late String _selectedStatus;
+  late DateTime _selectedDate;
+  late TimeOfDay _selectedTime;
   final TextEditingController _remarksCtrl = TextEditingController();
   bool _isSaving = false;
 
   final _statuses = ['Completed', 'Follow-up Planned', 'Rescheduled', 'Cancelled'];
+
+  bool get _isReschedule => _selectedStatus == 'Rescheduled';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedStatus = _statuses.contains(widget.initialStatus)
+        ? widget.initialStatus
+        : 'Completed';
+    final now = DateTime.now();
+    final existing = DateTime.tryParse(widget.visit.scheduledAt)?.toLocal();
+    if (existing != null && existing.isAfter(now)) {
+      _selectedDate = DateTime(existing.year, existing.month, existing.day);
+      _selectedTime = TimeOfDay(hour: existing.hour, minute: existing.minute);
+    } else {
+      final tomorrow = now.add(const Duration(days: 1));
+      _selectedDate = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+      _selectedTime = const TimeOfDay(hour: 11, minute: 0);
+    }
+  }
 
   @override
   void dispose() {
@@ -2595,17 +3034,89 @@ class _UpdateVisitStatusSheetState extends State<_UpdateVisitStatusSheet> {
     super.dispose();
   }
 
+  DateTime get _combinedDateTime => DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        _selectedTime.hour,
+        _selectedTime.minute,
+      );
+
+  String _formatDate(DateTime d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  String _formatTime(TimeOfDay t) {
+    final h = t.hour == 0 ? 12 : (t.hour > 12 ? t.hour - 12 : t.hour);
+    final amPm = t.hour >= 12 ? 'PM' : 'AM';
+    return '$h:${t.minute.toString().padLeft(2, '0')} $amPm';
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isBefore(today) ? today : _selectedDate,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF0A5C4A),
+            onPrimary: Colors.white,
+            onSurface: Color(0xFF0B1B2E),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF0A5C4A),
+            onPrimary: Colors.white,
+            onSurface: Color(0xFF0B1B2E),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedTime = picked);
+    }
+  }
+
   Future<void> _update() async {
     setState(() => _isSaving = true);
     final c = ensurePartnerHomeController();
+    final reason = _remarksCtrl.text.trim().isNotEmpty ? _remarksCtrl.text.trim() : null;
+    final newDt = _isReschedule ? _combinedDateTime : null;
+
     await c.updateVisitStatus(
       widget.visit,
       _selectedStatus,
-      remarks: _remarksCtrl.text.trim().isNotEmpty ? _remarksCtrl.text.trim() : null,
+      remarks: reason,
+      requestedVisitAt: newDt,
+      rescheduleReason: _isReschedule ? reason : null,
     );
-    if (mounted) {
-      setState(() => _isSaving = false);
-      Navigator.pop(context);
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    Navigator.pop(context);
+
+    if (_isReschedule && newDt != null) {
+      await _redirectRescheduleToWhatsApp(widget.visit, newDt, reason: reason);
     }
   }
 
@@ -2615,73 +3126,222 @@ class _UpdateVisitStatusSheetState extends State<_UpdateVisitStatusSheet> {
       padding: EdgeInsets.only(
         left: 20.w,
         right: 20.w,
-        top: 20.h,
+        top: 18.h,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
       ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Update Site Visit Status', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: const Color(0xFF0B1B2E))),
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40.w,
+                height: 4.h,
+                margin: EdgeInsets.only(bottom: 12.h),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _isReschedule ? 'Reschedule Site Visit' : 'Update Site Visit Status',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFF0B1B2E),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            Text(
+              '${widget.visit.propertyTitle} • Buyer: ${widget.visit.buyerName}',
+              style: TextStyle(fontSize: 12.sp, color: PartnerColors.textSecondary),
+            ),
+            SizedBox(height: 14.h),
+            Text(
+              'Select Status',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF0B1B2E),
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: _statuses.map((st) {
+                final isSel = _selectedStatus == st;
+                return ChoiceChip(
+                  label: Text(
+                    st,
+                    style: TextStyle(
+                      fontSize: 11.5.sp,
+                      color: isSel ? Colors.white : PartnerColors.ink,
+                    ),
+                  ),
+                  selected: isSel,
+                  selectedColor: const Color(0xFF0A5C4A),
+                  backgroundColor: const Color(0xFFEEF2F5),
+                  onSelected: (_) => setState(() => _selectedStatus = st),
+                );
+              }).toList(),
+            ),
+            if (_isReschedule) ...[
+              SizedBox(height: 14.h),
+              Text(
+                'Select New Date & Time',
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF0B1B2E),
+                ),
+              ),
+              SizedBox(height: 8.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickDate,
+                      borderRadius: BorderRadius.circular(12.r),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF4F8F7),
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(color: const Color(0xFFCBEFE0)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.calendar_month_rounded, size: 17.sp, color: const Color(0xFF0A5C4A)),
+                            SizedBox(width: 8.w),
+                            Expanded(
+                              child: Text(
+                                _formatDate(_selectedDate),
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF0B1B2E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 10.w),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickTime,
+                      borderRadius: BorderRadius.circular(12.r),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF4F8F7),
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(color: const Color(0xFFCBEFE0)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.access_time_rounded, size: 17.sp, color: const Color(0xFF0A5C4A)),
+                            SizedBox(width: 8.w),
+                            Expanded(
+                              child: Text(
+                                _formatTime(_selectedTime),
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF0B1B2E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
-          ),
-          Text('${widget.visit.propertyTitle} • Buyer: ${widget.visit.buyerName}', style: TextStyle(fontSize: 12.sp, color: PartnerColors.textSecondary)),
-          SizedBox(height: 14.h),
-          Text('Select Status', style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: const Color(0xFF0B1B2E))),
-          SizedBox(height: 8.h),
-          Wrap(
-            spacing: 8.w,
-            runSpacing: 8.h,
-            children: _statuses.map((st) {
-              final isSel = _selectedStatus == st;
-              return ChoiceChip(
-                label: Text(st, style: TextStyle(fontSize: 11.5.sp, color: isSel ? Colors.white : PartnerColors.ink)),
-                selected: isSel,
-                selectedColor: const Color(0xFF0A5C4A),
-                backgroundColor: const Color(0xFFEEF2F5),
-                onSelected: (val) => setState(() => _selectedStatus = st),
-              );
-            }).toList(),
-          ),
-          SizedBox(height: 12.h),
-          Text('Visit Remarks / Feedback', style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: const Color(0xFF0B1B2E))),
-          SizedBox(height: 6.h),
-          TextField(
-            controller: _remarksCtrl,
-            maxLines: 2,
-            decoration: InputDecoration(
-              hintText: 'e.g. Buyer liked location, asked for negotiation on parking.',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10.r)),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10.r),
-                borderSide: const BorderSide(color: Color(0xFF0A5C4A)),
+            SizedBox(height: 12.h),
+            Text(
+              _isReschedule ? 'Reschedule Reason / Notes' : 'Visit Remarks / Feedback',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF0B1B2E),
               ),
             ),
-          ),
-          SizedBox(height: 16.h),
-          SizedBox(
-            width: double.infinity,
-            height: 44.h,
-            child: ElevatedButton(
-              onPressed: _isSaving ? null : _update,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A5C4A),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.r)),
+            SizedBox(height: 6.h),
+            TextField(
+              controller: _remarksCtrl,
+              maxLines: 2,
+              decoration: InputDecoration(
+                hintText: _isReschedule
+                    ? 'e.g. Shifting visit slot on buyer request.'
+                    : 'e.g. Buyer liked location, asked for negotiation on parking.',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10.r)),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10.r),
+                  borderSide: const BorderSide(color: Color(0xFF0A5C4A)),
+                ),
               ),
-              child: _isSaving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : Text('Update Status', style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: Colors.white)),
             ),
-          ),
-        ],
+            SizedBox(height: 16.h),
+            SizedBox(
+              width: double.infinity,
+              height: 46.h,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _update,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0A5C4A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (_isReschedule) ...[
+                            SvgPicture.asset(
+                              'assets/icons/whatsapp.svg',
+                              width: 18.sp,
+                              height: 18.sp,
+                            ),
+                            SizedBox(width: 8.w),
+                          ],
+                          Text(
+                            _isReschedule ? 'Reschedule & Send on WhatsApp' : 'Update Status',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 
 import '../data/partner_repository.dart';
 import '../models/partner_models.dart';
+import '../../buyer/controllers/buyer_home_controller.dart';
 import '../../buyer/models/cms_service_model.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_service.dart';
@@ -17,6 +18,7 @@ import '../../../core/services/razorpay_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/app_logger.dart';
+import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 
 class PartnerHomeController extends GetxController with WidgetsBindingObserver {
@@ -2355,18 +2357,169 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
     return visits.toList();
   }
 
-  Future<void> updateVisitStatus(
+  final RxMap<String, String> visitPropertyImageCache = <String, String>{}.obs;
+  final Set<String> _inFlightVisitImageIds = <String>{};
+
+  String _extractImageFromMap(Map<String, dynamic> pMap) {
+    for (final k in ['image', 'imageUrl', 'coverImage', 'thumbnail', 'mainImage']) {
+      final val = pMap[k]?.toString().trim() ?? '';
+      if (val.isNotEmpty && val != 'null') {
+        return ImageCase.sanitizeUrl(val) ?? val;
+      }
+    }
+    final imgs = pMap['images'] ?? pMap['photos'];
+    if (imgs is List && imgs.isNotEmpty) {
+      final first = imgs.first;
+      if (first is String && first.trim().isNotEmpty && first.trim() != 'null') {
+        return ImageCase.sanitizeUrl(first.trim()) ?? first.trim();
+      }
+      if (first is Map) {
+        final u = (first['url'] ?? first['image'] ?? first['imageUrl'] ?? first['src'])
+                ?.toString()
+                .trim() ??
+            '';
+        if (u.isNotEmpty && u != 'null') {
+          return ImageCase.sanitizeUrl(u) ?? u;
+        }
+      }
+    }
+    return '';
+  }
+
+  String _extractVisitPropertyId(PartnerVisit visit) {
+    final rawPropId = visit.raw['propertyId'];
+    if (rawPropId is Map) {
+      return (rawPropId['_id'] ?? rawPropId['id'] ?? '').toString().trim();
+    }
+    return (rawPropId ?? '').toString().trim();
+  }
+
+  Future<void> _fetchVisitPropertyImage(String propertyId) async {
+    if (propertyId.isEmpty ||
+        _inFlightVisitImageIds.contains(propertyId) ||
+        visitPropertyImageCache.containsKey(propertyId)) {
+      return;
+    }
+    _inFlightVisitImageIds.add(propertyId);
+    try {
+      final response = await ApiService.instance.get(
+        '${ApiConstants.newProperties}/$propertyId',
+      );
+      final data = response.data;
+      if (data is Map) {
+        final payload = data['data'] is Map
+            ? Map<String, dynamic>.from(data['data'] as Map)
+            : (data['property'] is Map
+                ? Map<String, dynamic>.from(data['property'] as Map)
+                : Map<String, dynamic>.from(data));
+        final img = _extractImageFromMap(payload);
+        if (img.isNotEmpty) {
+          visitPropertyImageCache[propertyId] = img;
+        } else {
+          visitPropertyImageCache[propertyId] = '';
+        }
+      }
+    } catch (_) {
+      visitPropertyImageCache[propertyId] = '';
+    } finally {
+      _inFlightVisitImageIds.remove(propertyId);
+    }
+  }
+
+  String resolveVisitPropertyImage(PartnerVisit visit) {
+    final direct = visit.propertyImage.trim();
+    if (direct.isNotEmpty) return ImageCase.sanitizeUrl(direct) ?? direct;
+
+    final visitPropId = _extractVisitPropertyId(visit);
+    if (visitPropId.isNotEmpty) {
+      final cached = visitPropertyImageCache[visitPropId];
+      if (cached != null && cached.isNotEmpty) return cached;
+    }
+
+    final visitCode = (visit.raw['propertySnapshot'] is Map
+            ? (visit.raw['propertySnapshot']['propertyCode'] ?? '')
+            : '')
+        .toString()
+        .trim();
+    final visitTitle = visit.propertyTitle.trim().toLowerCase();
+
+    bool matches(Map<String, dynamic> pMap, String title) {
+      final pid = (pMap['_id'] ?? pMap['id'] ?? pMap['propertyId'] ?? '').toString().trim();
+      final pCode = (pMap['propertyCode'] ?? '').toString().trim();
+      final pTitle = title.trim().toLowerCase();
+      return (visitPropId.isNotEmpty && pid == visitPropId) ||
+          (visitCode.isNotEmpty && pCode == visitCode) ||
+          (visitTitle.isNotEmpty && visitTitle != 'property visit' && pTitle == visitTitle);
+    }
+
+    // Check all partner property lists
+    for (final prop in [...properties, ...teamProperties, ...unassignedProperties]) {
+      if (matches(prop.raw, prop.title)) {
+        final img = _extractImageFromMap(prop.raw);
+        if (img.isNotEmpty) {
+          if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
+          return img;
+        }
+      }
+    }
+
+    // Check trending properties
+    for (final pMap in trendingProperties) {
+      final title = (pMap['title'] ?? pMap['propertyTitle'] ?? pMap['name'] ?? '').toString();
+      if (matches(pMap, title)) {
+        final img = _extractImageFromMap(pMap);
+        if (img.isNotEmpty) {
+          if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
+          return img;
+        }
+      }
+    }
+
+    // Check BuyerHomeController cache if registered
+    if (Get.isRegistered<BuyerHomeController>()) {
+      for (final pMap in Get.find<BuyerHomeController>().getAllKnownProperties()) {
+        final title = (pMap['title'] ?? pMap['propertyTitle'] ?? pMap['name'] ?? '').toString();
+        if (matches(pMap, title)) {
+          final img = _extractImageFromMap(pMap);
+          if (img.isNotEmpty) {
+            if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
+            return img;
+          }
+        }
+      }
+    }
+
+    // Trigger background API lookup for missing image
+    if (visitPropId.isNotEmpty && !visitPropertyImageCache.containsKey(visitPropId)) {
+      unawaited(_fetchVisitPropertyImage(visitPropId));
+    }
+    return '';
+  }
+
+  Future<bool> updateVisitStatus(
     PartnerVisit visit,
     String status, {
     String? remarks,
+    DateTime? requestedVisitAt,
+    String? rescheduleReason,
   }) async {
-    if (isBypassSession.value) return;
+    if (isBypassSession.value) return true;
     try {
-      await _repo.updateVisitStatus(visit.id, status: status, remarks: remarks);
-      _toast('Visit updated');
+      await _repo.updateVisitStatus(
+        visit.id,
+        status: status,
+        remarks: remarks,
+        requestedVisitAt: requestedVisitAt,
+        rescheduleReason: rescheduleReason,
+      );
+      _toast(status.toLowerCase().contains('reschedul')
+          ? 'Visit rescheduled'
+          : 'Visit updated');
       await loadTasks();
+      return true;
     } catch (e) {
       _handleError(e);
+      return false;
     }
   }
 

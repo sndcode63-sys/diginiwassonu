@@ -2604,6 +2604,8 @@ class PartnerRepository {
       String visitId, {
         required String status,
         String? remarks,
+        DateTime? requestedVisitAt,
+        String? rescheduleReason,
       }) async {
     try {
       final response = await _api.patch(
@@ -2612,6 +2614,12 @@ class PartnerRepository {
         data: {
           'status': status,
           if (remarks != null && remarks.isNotEmpty) 'remarks': remarks,
+          if (requestedVisitAt != null)
+            'requestedVisitAt': requestedVisitAt.toUtc().toIso8601String(),
+          if (requestedVisitAt != null)
+            'followUpAt': requestedVisitAt.toUtc().toIso8601String(),
+          if (rescheduleReason != null && rescheduleReason.isNotEmpty)
+            'rescheduleReason': rescheduleReason,
         },
       );
       final body = _asMap(response.data);
