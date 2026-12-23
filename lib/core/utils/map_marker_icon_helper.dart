@@ -35,6 +35,7 @@ class MapMarkerIconHelper {
       return BitmapDescriptor.defaultMarkerWithHue(
         selected ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
       );
+
     }).catchError((Object e) {
       debugPrint('MapMarkerIconHelper error: $e');
       _inFlight.remove(key);
