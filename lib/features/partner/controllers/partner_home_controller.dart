@@ -2457,7 +2457,6 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
       if (matches(prop.raw, prop.title)) {
         final img = _extractImageFromMap(prop.raw);
         if (img.isNotEmpty) {
-          if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
           return img;
         }
       }
@@ -2469,7 +2468,6 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
       if (matches(pMap, title)) {
         final img = _extractImageFromMap(pMap);
         if (img.isNotEmpty) {
-          if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
           return img;
         }
       }
@@ -2482,7 +2480,6 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
         if (matches(pMap, title)) {
           final img = _extractImageFromMap(pMap);
           if (img.isNotEmpty) {
-            if (visitPropId.isNotEmpty) visitPropertyImageCache[visitPropId] = img;
             return img;
           }
         }
