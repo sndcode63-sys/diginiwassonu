@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
@@ -472,13 +473,14 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
     }
   }
 
-  void _openSellerPropertyDetails(SellerPropertyBrief p) {
+  void _openSellerPropertyDetails(SellerPropertyBrief p, {String? heroTag}) {
     Get.toNamed(
       AppRoutes.propertyDetails,
       arguments: {
         'viewOnly': true,
         'isSellerView': true,
         'role': 'seller',
+        if (heroTag != null && heroTag.isNotEmpty) 'heroTag': heroTag,
         if (p.raw != null && p.raw!.isNotEmpty) 'property': p.raw,
         'propertyId': p.mongoId,
       },
@@ -486,8 +488,9 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
   }
 
   Widget _buildLiveCard(SellerPropertyBrief p) {
+    final heroTag = p.mongoId.isNotEmpty ? 'prop_seller_${p.mongoId}' : null;
     return GestureDetector(
-      onTap: () => _openSellerPropertyDetails(p),
+      onTap: () => _openSellerPropertyDetails(p, heroTag: heroTag),
       child: Container(
         padding: EdgeInsets.all(14.r),
         decoration: BoxDecoration(
@@ -540,13 +543,26 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> with WidgetsBin
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(14.r),
-                child: ImageCase(
-                  url: p.imageUrl,
-                  width: 96.w,
-                  height: 96.w,
-                  fit: BoxFit.cover,
-                  fallbackIcon: Icons.apartment_rounded,
-                ),
+                child: heroTag != null
+                    ? Hero(
+                        tag: heroTag,
+                        flightShuttleBuilder:
+                            AppPageTransitions.propertyHeroFlightShuttle,
+                        child: ImageCase(
+                          url: p.imageUrl,
+                          width: 96.w,
+                          height: 96.w,
+                          fit: BoxFit.cover,
+                          fallbackIcon: Icons.apartment_rounded,
+                        ),
+                      )
+                    : ImageCase(
+                        url: p.imageUrl,
+                        width: 96.w,
+                        height: 96.w,
+                        fit: BoxFit.cover,
+                        fallbackIcon: Icons.apartment_rounded,
+                      ),
               ),
               SizedBox(width: 12.w),
               Expanded(

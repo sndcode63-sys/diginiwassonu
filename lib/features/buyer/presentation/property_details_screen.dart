@@ -30,6 +30,7 @@ import '../../../features/partner/models/visit_status.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 
@@ -220,9 +221,15 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     } catch (_) {}
   }
 
+  String? _heroTag;
+
   @override
   void initState() {
     super.initState();
+    final args = Get.arguments;
+    if (args is Map && args['heroTag']?.toString().trim().isNotEmpty == true) {
+      _heroTag = args['heroTag'].toString().trim();
+    }
     if (!Get.isRegistered<PropertyDetailsController>(tag: _controllerTag)) {
       Get.put(PropertyDetailsController(), tag: _controllerTag);
     }
@@ -1075,35 +1082,46 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
 
   Widget _buildHeroGallery(
       PropertyDetailsController controller, List<String> imageUrls) {
+    final heroTag = _heroTag;
+
+    final Widget mainImageView = imageUrls.isNotEmpty
+        ? PageView.builder(
+            controller: _pageController,
+            itemCount: imageUrls.length,
+            onPageChanged: (i) {
+              setState(() => _currentPage = i);
+              _syncThumbnail(i);
+            },
+            itemBuilder: (context, index) => GestureDetector(
+              onTap: () => _openZoomImageViewer(context, imageUrls, index),
+              child: ImageCase(
+                url: imageUrls[index],
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.cover,
+                fallbackIcon: Icons.home_work_rounded,
+              ),
+            ),
+          )
+        : Container(
+            color: Colors.grey.shade200,
+            child: const Center(
+              child: Icon(Icons.home_work_rounded,
+                  size: 40, color: Colors.grey),
+            ),
+          );
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        imageUrls.isNotEmpty
-            ? PageView.builder(
-          controller: _pageController,
-          itemCount: imageUrls.length,
-          onPageChanged: (i) {
-            setState(() => _currentPage = i);
-            _syncThumbnail(i);
-          },
-          itemBuilder: (context, index) => GestureDetector(
-            onTap: () => _openZoomImageViewer(context, imageUrls, index),
-            child: ImageCase(
-              url: imageUrls[index],
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-              fallbackIcon: Icons.home_work_rounded,
-            ),
-          ),
-        )
-            : Container(
-          color: Colors.grey.shade200,
-          child: const Center(
-            child: Icon(Icons.home_work_rounded,
-                size: 40, color: Colors.grey),
-          ),
-        ),
+        if (heroTag != null)
+          Hero(
+            tag: heroTag,
+            flightShuttleBuilder: AppPageTransitions.propertyHeroFlightShuttle,
+            child: mainImageView,
+          )
+        else
+          mainImageView,
 
         // Soft gradient taaki buttons / chips har photo par readable rahein
         IgnorePointer(

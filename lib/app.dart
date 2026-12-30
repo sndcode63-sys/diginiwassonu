@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'core/bindings/initial_binding.dart';
 import 'core/routes/app_pages.dart';
 import 'core/routes/app_routes.dart';
+import 'core/routes/app_transitions.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_scroll_behavior.dart';
 import 'core/widgets/app_toast.dart';
@@ -31,8 +32,9 @@ class MyApp extends StatelessWidget {
           initialBinding: InitialBinding(),
           initialRoute: AppRoutes.splash,
           getPages: AppPages.pages,
-          defaultTransition: Transition.cupertino,
-          transitionDuration: const Duration(milliseconds: 320),
+          defaultTransition: Transition.fadeIn,
+          customTransition: SharedAxisParallaxTransition(),
+          transitionDuration: AppPageTransitions.parallaxDuration,
           scrollBehavior: const AppBouncingScrollBehavior(),
           theme: AppTheme.lightTheme,
         );

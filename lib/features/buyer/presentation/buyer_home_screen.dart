@@ -20,6 +20,7 @@ import '../models/testimonial_model.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/map_marker_icon_helper.dart';
@@ -2141,15 +2142,15 @@ class _HomeScreenState extends State<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(
-          'Featured Properties',
+          'Trending Properties',
           leadingIcon: Icons.bolt_outlined,
           showViewAll: true,
           onViewAll: () => Get.to(() => ViewAllScreen(
-            title: 'Featured Properties',
+            title: 'Trending Properties',
             type: ViewAllType.property,
             section: ViewAllSection.boosted,
             controller: controller,
-            badgeLabel: 'Featured',
+            badgeLabel: 'Trending',
             badgeColor: const Color(0xFFE5A000),
           )),
         ),
@@ -2167,6 +2168,7 @@ class _HomeScreenState extends State<HomeScreen> {
               final Map<String, dynamic> propertyJson = item.toJson();
               final id = propertyJson['_id']?.toString() ??
                   propertyJson['propertyId']?.toString();
+              final heroTag = 'prop_trending_${id ?? index}_$index';
               return Padding(
                 padding: EdgeInsets.only(right: index == count - 1 ? 0 : 12.w),
                 child: SizedBox(
@@ -2175,7 +2177,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     revealDelay: (index > 5 ? 5 : index) * 70,
                     imageUrls: urls,
                     imageHeight: 135,
-                    badgeLabel: 'Featured',
+                    badgeLabel: 'Trending',
                     badgeIcon: Icons.bolt_rounded,
                     badgeColor: const Color(0xFFD97706),
                     borderColor: const Color(0xFFFDE68A),
@@ -2190,9 +2192,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     typeText: _formatCardPropertyType(propertyJson),
                     priceText: formatPrice(item.price),
                     propertyId: id,
+                    heroTag: heroTag,
                     controller: controller,
                     onTap: () => Get.toNamed(AppRoutes.propertyDetails,
-                        arguments: {'property': propertyJson}),
+                        arguments: {
+                          'property': propertyJson,
+                          'heroTag': heroTag,
+                        }),
                   ),
                 ),
               );
@@ -2481,6 +2487,9 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: List.generate(listings.length, (i) {
           final item = listings[i];
+          final raw = item.toJson();
+          final id = raw['_id']?.toString() ?? raw['propertyId']?.toString();
+          final heroTag = 'prop_new_${id ?? i}_$i';
           return Padding(
             padding: EdgeInsets.only(right: i == listings.length - 1 ? 0 : 12.w),
             child: SizedBox(
@@ -2488,9 +2497,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: NewListingCard(
                 revealDelay: (i > 5 ? 5 : i) * 70,
                 item: item,
+                heroTag: heroTag,
                 controller: controller,
                 onTap: () => Get.toNamed(AppRoutes.propertyDetails,
-                    arguments: {'property': item.toJson()}),
+                    arguments: {
+                      'property': raw,
+                      'heroTag': heroTag,
+                    }),
               ),
             ),
           );
@@ -3603,6 +3616,7 @@ class _PropertyCard extends StatefulWidget {
   final VoidCallback onTap;
   final bool showButton;
   final int revealDelay;
+  final String? heroTag;
 
   const _PropertyCard({
     required this.imageUrls,
@@ -3620,6 +3634,7 @@ class _PropertyCard extends StatefulWidget {
     required this.onTap,
     this.showButton = false,
     this.revealDelay = 0,
+    this.heroTag,
   });
 
   @override
@@ -3710,17 +3725,28 @@ class _PropertyCardState extends State<_PropertyCard> {
                   child: SizedBox(
                     height: widget.imageHeight.h,
                     width: double.infinity,
-                    child: urls.isEmpty
-                        ? _image(null)
-                        : (urls.length == 1
-                        ? _image(urls.first)
-                        : PageView.builder(
-                      controller: _pageController,
-                      itemCount: urls.length,
-                      onPageChanged: (i) =>
-                          setState(() => _currentPage = i),
-                      itemBuilder: (context, i) => _image(urls[i]),
-                    )),
+                    child: () {
+                      final gallery = urls.isEmpty
+                          ? _image(null)
+                          : (urls.length == 1
+                              ? _image(urls.first)
+                              : PageView.builder(
+                                  controller: _pageController,
+                                  itemCount: urls.length,
+                                  onPageChanged: (i) =>
+                                      setState(() => _currentPage = i),
+                                  itemBuilder: (context, i) => _image(urls[i]),
+                                ));
+                      if (widget.heroTag == null || widget.heroTag!.isEmpty) {
+                        return gallery;
+                      }
+                      return Hero(
+                        tag: widget.heroTag!,
+                        flightShuttleBuilder:
+                            AppPageTransitions.propertyHeroFlightShuttle,
+                        child: gallery,
+                      );
+                    }(),
                   ),
                 ),
                 Positioned(
@@ -3872,6 +3898,7 @@ class NewListingCard extends StatelessWidget {
   final BuyerHomeController controller;
   final VoidCallback onTap;
   final int revealDelay;
+  final String? heroTag;
 
   const NewListingCard({
     super.key,
@@ -3879,6 +3906,7 @@ class NewListingCard extends StatelessWidget {
     required this.item,
     required this.controller,
     required this.onTap,
+    this.heroTag,
   });
 
   @override
@@ -3910,6 +3938,7 @@ class NewListingCard extends StatelessWidget {
       typeText: _formatCardPropertyType(rawJson),
       priceText: formatPrice(item.price),
       propertyId: propertyId,
+      heroTag: heroTag,
       controller: controller,
       onTap: onTap,
     );
@@ -4004,10 +4033,17 @@ class RecommendedPropertyCard extends StatelessWidget {
         typeText: _formatCardPropertyType(propertyJson, bhk: bhk),
         priceText: formatPrice(price),
         propertyId: propertyId,
+        heroTag: propertyId != null && propertyId.isNotEmpty
+            ? 'prop_rec_$propertyId'
+            : null,
         controller: controller,
         showButton: false,
         onTap: () => Get.toNamed(AppRoutes.propertyDetails,
-            arguments: {'property': propertyJson}),
+            arguments: {
+              'property': propertyJson,
+              if (propertyId != null && propertyId.isNotEmpty)
+                'heroTag': 'prop_rec_$propertyId',
+            }),
       ),
     );
   }

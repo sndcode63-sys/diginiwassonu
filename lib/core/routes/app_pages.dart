@@ -36,6 +36,7 @@ import '../../features/seller/presentation/seller_registration_screen.dart';
 import '../../features/seller/presentation/seller_notifications_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import 'app_routes.dart';
+import 'app_transitions.dart';
 // replace stack
 class AppPages {
   AppPages._();
@@ -44,10 +45,14 @@ class AppPages {
     GetPage(
       name: AppRoutes.splash,
       page: () => const SplashScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
     ),
     GetPage(
       name: AppRoutes.chooseRole,
       page: () => const ChooseRoleScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
     ),
     GetPage(
       name: AppRoutes.registration,
@@ -77,33 +82,43 @@ class AppPages {
       page: () => const TermsOfServiceScreen(),
     ),
 
-    // Dashboards
+    // Dashboards (smooth fade + subtle scale)
     GetPage(
       name: AppRoutes.buyerHome,
       page: () =>  buyer.HomeScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
     ),
     GetPage(
       name: AppRoutes.sellerHome,
       page: () => const SellerHomeScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
     ),
     GetPage(
       name: AppRoutes.partnerDashboard,
       page: () => const PartnerDashboardScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
     ),
 
     // Buyer flow
     GetPage(
       name: AppRoutes.propertyDetails,
-      page: () => const PropertyDetailsScreen(
-      ),
+      page: () => const PropertyDetailsScreen(),
+      customTransition: HeroExpandTransition(),
+      transitionDuration: AppPageTransitions.heroExpandDuration,
     ),
     GetPage(
       name: AppRoutes.panoramaViewer,
-      page: () => const PropertyDetailsScreen(
-      ),
+      page: () => const PropertyDetailsScreen(),
+      customTransition: HeroExpandTransition(),
+      transitionDuration: AppPageTransitions.heroExpandDuration,
     ),
     GetPage(
       name: AppRoutes.compareProperties,
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
       page: () {
         final args = Get.arguments;
         List<dynamic> props = const [];
@@ -163,6 +178,8 @@ class AppPages {
     GetPage(
       name: AppRoutes.addProperty,
       page: () => const AddPropertyFlowScreen(),
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
     ),
     GetPage(
       name: AppRoutes.sellerNotifications,
@@ -179,14 +196,20 @@ class AppPages {
     GetPage(
       name: AppRoutes.agentAddProperty,
       page: () => const AddPropertyFlowScreen(),
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
     ),
     GetPage(
       name: AppRoutes.partnerApply,
       page: () => const PartnerApplicationScreen(),
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
     ),
     GetPage(
       name: AppRoutes.subAgentVerification,
       page: () => const SubAgentApplicationVerificationScreen(),
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
     ),
     GetPage(
       name: AppRoutes.partnerChangePassword,
@@ -206,6 +229,8 @@ class AppPages {
     ),
     GetPage(
       name: AppRoutes.boostProperty,
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
       page: () {
         PartnerProperty? prop;
         int initialTabIndex = 0;
@@ -233,6 +258,8 @@ class AppPages {
     GetPage(
       name: AppRoutes.niwasAi,
       page: () => const NiwasAIScreen(),
+      customTransition: SilkySheetSlideTransition(),
+      transitionDuration: AppPageTransitions.sheetDuration,
     ),
     GetPage(
       name: AppRoutes.partnerNotifications,

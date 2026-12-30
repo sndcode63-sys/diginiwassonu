@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
@@ -425,7 +426,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
     );
   }
 
-  void _openPartnerPropertyDetails(PartnerProperty p) {
+  void _openPartnerPropertyDetails(PartnerProperty p, {String? heroTag}) {
     Get.toNamed(
       AppRoutes.propertyDetails,
       arguments: {
@@ -433,6 +434,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
         'isPartnerView': true,
         'isPartner': true,
         'role': 'partner',
+        if (heroTag != null && heroTag.isNotEmpty) 'heroTag': heroTag,
         'property': p.raw.isNotEmpty
             ? p.raw
             : {
@@ -465,6 +467,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
     final isLive = p.isLive;
     final isReview = p.isReview;
     final hasImage = p.imageUrl != null && p.imageUrl!.isNotEmpty;
+    final heroTag = p.id.isNotEmpty ? 'prop_partner_${p.id}' : null;
     final statusTone = isLive
         ? PartnerTone.success
         : isReview
@@ -480,19 +483,31 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen> {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _openPartnerPropertyDetails(p),
+        onTap: () => _openPartnerPropertyDetails(p, heroTag: heroTag),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Stack(
               children: [
                 if (hasImage)
-                  ImageCase(
-                    url: p.imageUrl,
-                    width: double.infinity,
-                    height: 160.h,
-                    fit: BoxFit.cover,
-                  )
+                  heroTag != null
+                      ? Hero(
+                          tag: heroTag,
+                          flightShuttleBuilder:
+                              AppPageTransitions.propertyHeroFlightShuttle,
+                          child: ImageCase(
+                            url: p.imageUrl,
+                            width: double.infinity,
+                            height: 160.h,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : ImageCase(
+                          url: p.imageUrl,
+                          width: double.infinity,
+                          height: 160.h,
+                          fit: BoxFit.cover,
+                        )
                 else
                   Container(
                     height: 130.h,

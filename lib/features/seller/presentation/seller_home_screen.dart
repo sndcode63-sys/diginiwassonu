@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_decorations.dart';
 import '../../../core/utils/app_layout.dart';
@@ -1260,7 +1261,11 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
     );
   }
 
-  void _openSellerPropertyDetails(Map p, SellerPropertyBrief? brief) {
+  void _openSellerPropertyDetails(
+    Map p,
+    SellerPropertyBrief? brief, {
+    String? heroTag,
+  }) {
     final rawMap = (brief?.raw != null && brief!.raw!.isNotEmpty)
         ? brief.raw!
         : Map<String, dynamic>.from(p);
@@ -1273,6 +1278,7 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
         'viewOnly': true,
         'isSellerView': true,
         'role': 'seller',
+        if (heroTag != null && heroTag.isNotEmpty) 'heroTag': heroTag,
         'property': rawMap,
         'propertyId': id,
       },
@@ -1306,6 +1312,12 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
                 : null));
     final bool hasAssignedPartner = assignedPartner != null && assignedPartner.isNotEmpty;
 
+    final propId = (brief?.mongoId.isNotEmpty ?? false)
+        ? brief!.mongoId
+        : (p['_id'] ?? p['id'] ?? p['propertyId'] ?? '').toString();
+    final heroTag =
+        propId.isNotEmpty ? 'prop_seller_home_$propId' : null;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1315,20 +1327,33 @@ class _SellerHomeScreenState extends State<SellerHomeScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18.r),
-        onTap: () => _openSellerPropertyDetails(p, brief),
+        onTap: () => _openSellerPropertyDetails(p, brief, heroTag: heroTag),
         child: Padding(
           padding: EdgeInsets.all(10.r),
           child: Row(
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12.r),
-                child: ImageCase(
-                  url: imageUrl,
-                  width: 82.w,
-                  height: 78.h,
-                  fit: BoxFit.cover,
-                  fallbackIcon: Icons.apartment_rounded,
-                ),
+                child: heroTag != null
+                    ? Hero(
+                        tag: heroTag,
+                        flightShuttleBuilder:
+                            AppPageTransitions.propertyHeroFlightShuttle,
+                        child: ImageCase(
+                          url: imageUrl,
+                          width: 82.w,
+                          height: 78.h,
+                          fit: BoxFit.cover,
+                          fallbackIcon: Icons.apartment_rounded,
+                        ),
+                      )
+                    : ImageCase(
+                        url: imageUrl,
+                        width: 82.w,
+                        height: 78.h,
+                        fit: BoxFit.cover,
+                        fallbackIcon: Icons.apartment_rounded,
+                      ),
               ),
               SizedBox(width: 12.w),
               Expanded(
