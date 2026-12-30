@@ -611,6 +611,147 @@ class PartnerLead {
     if (sub is String) return sub;
     return null;
   }
+
+  // ---- PDF API v1: Identifiers ----
+  /// Business reference e.g. `LD-123456`.
+  String get leadCode => asString(raw['leadId']) ?? '';
+
+  // ---- PDF API v1: Property area pricing ----
+  Map<String, dynamic> get _propertyMap => asMap(raw['property']);
+
+  double? get areaValue => _asDouble(_propertyMap['areaValue']);
+  String get areaUnit => asString(_propertyMap['areaUnit']) ?? '';
+  String get areaType => asString(_propertyMap['areaType']) ?? '';
+
+  num? get priceAmount => _asNum(_propertyMap['priceAmount']);
+  String get priceUnit => asString(_propertyMap['priceUnit']) ?? '';
+
+  num? get pricePerArea => _asNum(_propertyMap['pricePerArea']);
+  String get pricePerAreaUnit => asString(_propertyMap['pricePerAreaUnit']) ?? '';
+  String get pricingSource => asString(_propertyMap['pricingSource']) ?? '';
+
+  /// Follows PDF Page 3 rules:
+  /// - Uses `pricePerArea` + `pricePerAreaUnit` directly (never re-divides).
+  /// - Appends `per month` for rental monthly pricing.
+  /// - Returns `null` when `pricePerArea` is null/0 so UI can hide or show N/A.
+  String? get formattedPricePerArea {
+    final rate = pricePerArea;
+    final unit = pricePerAreaUnit.trim();
+    if (rate == null || rate <= 0 || unit.isEmpty) return null;
+    final formattedRate = _formatInrNumber(rate);
+    final isMonthly = priceUnit.toLowerCase().contains('month');
+    if (isMonthly) {
+      return '₹$formattedRate / $unit per month ($priceUnit)';
+    }
+    return '₹$formattedRate / $unit';
+  }
+
+  /// Display-ready total price using `priceAmount` + `priceUnit` when present.
+  String get formattedTotalPrice {
+    final amount = priceAmount;
+    if (amount != null && amount > 0) {
+      final base = '₹${_formatInrNumber(amount)}';
+      if (priceUnit.trim().isNotEmpty &&
+          priceUnit.toLowerCase() != 'total price') {
+        return '$base (${priceUnit.trim()})';
+      }
+      return base;
+    }
+    return budget;
+  }
+
+  // ---- PDF API v1: Latest conversation note ----
+  String get lastConversationNote =>
+      asString(raw['lastConversationNote'])?.trim() ?? '';
+
+  DateTime? get lastConversationAt {
+    final v = raw['lastConversationAt'];
+    if (v == null) return null;
+    return DateTime.tryParse(v.toString());
+  }
+
+  String? get lastConversationUpdatedBy =>
+      asString(raw['lastConversationUpdatedBy']);
+
+  bool get canEditLastConversation => raw['canEditLastConversation'] == true;
+
+  // ---- PDF API v1: Invalid-lead refund claim ----
+  bool get canSubmitRefundClaim => raw['canSubmitRefundClaim'] == true;
+
+  PartnerLeadRefundClaim? get refundClaim {
+    final claimRaw = raw['refundClaim'];
+    if (claimRaw is Map && claimRaw.isNotEmpty) {
+      return PartnerLeadRefundClaim(asMap(claimRaw));
+    }
+    return null;
+  }
+
+  static num? _asNum(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value;
+    final cleaned = value.toString().replaceAll(',', '').trim();
+    return num.tryParse(cleaned);
+  }
+
+  static double? _asDouble(dynamic value) => _asNum(value)?.toDouble();
+
+  static String _formatInrNumber(num value) {
+    final isWhole = value == value.roundToDouble();
+    final intVal = value.round();
+    final str = isWhole ? intVal.abs().toString() : value.abs().toStringAsFixed(2);
+    final parts = str.split('.');
+    final whole = parts[0];
+    if (whole.length <= 3) {
+      return '${value < 0 ? '-' : ''}$str';
+    }
+    final lastThree = whole.substring(whole.length - 3);
+    final rest = whole.substring(0, whole.length - 3);
+    final formattedRest = rest.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{2})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    final dec = parts.length > 1 ? '.${parts[1]}' : '';
+    return '${value < 0 ? '-' : ''}$formattedRest,$lastThree$dec';
+  }
+}
+
+/// Model for invalid-lead refund claims (`POST /leads/refund-requests`,
+/// `GET /leads/refund-requests/me`, and `lead.refundClaim` summary).
+class PartnerLeadRefundClaim {
+  PartnerLeadRefundClaim(this.raw);
+  final Map<String, dynamic> raw;
+
+  String get id => asString(raw['_id']) ?? asString(raw['id']) ?? '';
+  String get leadMongoId => asString(raw['leadMongoId']) ?? '';
+  String get leadId => asString(raw['leadId']) ?? '';
+  String get partnerMongoId => asString(raw['partnerMongoId']) ?? '';
+  String get debitTransactionId => asString(raw['debitTransactionId']) ?? '';
+  String get reason => asString(raw['reason']) ?? '';
+  String get details => asString(raw['details']) ?? '';
+  String get status => asString(raw['status']) ?? 'Pending';
+  int get creditsClaimed => asInt(raw['creditsClaimed']) ?? 0;
+  int get refundedCredits => asInt(raw['refundedCredits']) ?? 0;
+  String get adminRemarks => asString(raw['adminRemarks']) ?? '';
+
+  bool get isPending => status.toLowerCase() == 'pending';
+  bool get isApproved => status.toLowerCase() == 'approved';
+  bool get isRejected => status.toLowerCase() == 'rejected';
+
+  List<String> get refundTransactionIds {
+    final v = raw['refundTransactionIds'];
+    if (v is List) return v.map((e) => e.toString()).toList();
+    return const [];
+  }
+
+  DateTime? get createdAt {
+    final v = raw['createdAt'];
+    return v == null ? null : DateTime.tryParse(v.toString());
+  }
+
+  DateTime? get reviewedAt {
+    final v = raw['reviewedAt'];
+    return v == null ? null : DateTime.tryParse(v.toString());
+  }
 }
 
 class PartnerProperty {

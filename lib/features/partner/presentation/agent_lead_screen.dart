@@ -10,6 +10,7 @@ import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
 import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../features/partner/controllers/partner_home_controller.dart';
 import '../../../features/partner/models/partner_models.dart';
 import 'partner_bottom_sheets.dart';
@@ -228,6 +229,8 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                             _filterTab(c, 'Lead Viewed', leadViewedCount),
                             SizedBox(width: 8.w),
                             _filterTab(c, 'Lead Requested', leadRequestedCount),
+                            SizedBox(width: 8.w),
+                            _refundClaimsChip(context, c),
                           ],
                         ),
                       ),
@@ -533,6 +536,8 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
     void openCard() {
       if (!unlocked) {
         _confirmAndUnlockLead(context, c, lead);
+      } else {
+        _showLeadDetailSheet(context, c, lead);
       }
     }
 
@@ -643,13 +648,48 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                 Expanded(
                   child: _leadInfo(
                     Icons.account_balance_wallet_outlined,
-                    'Budget',
-                    lead.budget,
+                    'Price',
+                    lead.formattedTotalPrice,
                   ),
                 ),
               ],
             ),
           ),
+          if (lead.formattedPricePerArea != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 0),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                decoration: BoxDecoration(
+                  color: PartnerColors.brandTint,
+                  borderRadius: BorderRadius.circular(10.r),
+                  border: Border.all(color: _mintBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.square_foot_rounded,
+                        size: 14.sp, color: _darkGreen),
+                    SizedBox(width: 6.w),
+                    Flexible(
+                      child: Text(
+                        lead.formattedPricePerArea!,
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.w700,
+                          color: _darkGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (lead.lastConversationNote.isNotEmpty ||
+              lead.canEditLastConversation)
+            _lastConversationSection(context, c, lead),
+          if (lead.refundClaim != null || lead.canSubmitRefundClaim)
+            _refundClaimSection(context, c, lead),
           SizedBox(height: 12.h),
           Padding(
             padding: EdgeInsets.fromLTRB(14.w, 0, 14.w, 14.h),
@@ -1754,6 +1794,764 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ==================== PDF API v1: Refund Claims, Notes & Detail ====================
+
+  Widget _refundClaimsChip(BuildContext context, PartnerHomeController c) {
+    return GestureDetector(
+      onTap: () => _showMyRefundClaimsSheet(context, c),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 13.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: _mintBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.assignment_return_outlined,
+                size: 14.sp, color: _darkGreen),
+            SizedBox(width: 5.w),
+            Text(
+              'Refund Claims',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w700,
+                color: _darkGreen,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _lastConversationSection(
+    BuildContext context,
+    PartnerHomeController c,
+    PartnerLead lead,
+  ) {
+    final hasNote = lead.lastConversationNote.isNotEmpty;
+    final updatedAt = lead.lastConversationAt;
+    return Container(
+      margin: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 0),
+      padding: EdgeInsets.symmetric(horizontal: 11.w, vertical: 9.h),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.sticky_note_2_outlined, size: 16.sp, color: _darkGreen),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasNote ? 'Last Note' : 'No conversation note yet',
+                  style: TextStyle(
+                    fontSize: 10.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF475569),
+                  ),
+                ),
+                if (hasNote) ...[
+                  SizedBox(height: 2.h),
+                  Text(
+                    lead.lastConversationNote,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFF0F172A),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+                if (updatedAt != null) ...[
+                  SizedBox(height: 3.h),
+                  Text(
+                    DateFormat('dd MMM yyyy, hh:mm a')
+                        .format(updatedAt.toLocal()),
+                    style: TextStyle(
+                      fontSize: 10.sp,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (lead.canEditLastConversation)
+            TextButton(
+              onPressed: () => _showEditLastNoteSheet(context, c, lead),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                hasNote ? 'Edit' : 'Add Note',
+                style: TextStyle(
+                  fontSize: 11.5.sp,
+                  fontWeight: FontWeight.w700,
+                  color: _darkGreen,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _refundClaimSection(
+    BuildContext context,
+    PartnerHomeController c,
+    PartnerLead lead,
+  ) {
+    final claim = lead.refundClaim;
+    if (claim != null) {
+      Color bg;
+      Color fg;
+      String label;
+      IconData icon;
+      if (claim.isApproved) {
+        bg = const Color(0xFFDCFCE7);
+        fg = const Color(0xFF15803D);
+        label = 'Refund Approved • +${claim.refundedCredits} credits';
+        icon = Icons.check_circle_outline_rounded;
+      } else if (claim.isRejected) {
+        bg = const Color(0xFFFEE2E2);
+        fg = const Color(0xFFB91C1C);
+        label = 'Refund Rejected';
+        icon = Icons.cancel_outlined;
+      } else {
+        bg = const Color(0xFFFEF3C7);
+        fg = const Color(0xFFB45309);
+        label = 'Refund Under Review (${claim.creditsClaimed} credits)';
+        icon = Icons.hourglass_top_rounded;
+      }
+
+      return Container(
+        margin: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 0),
+        padding: EdgeInsets.symmetric(horizontal: 11.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(11.r),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 15.sp, color: fg),
+                SizedBox(width: 6.w),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 11.5.sp,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (claim.isRejected && claim.adminRemarks.isNotEmpty) ...[
+              SizedBox(height: 3.h),
+              Text(
+                'Remark: ${claim.adminRemarks}',
+                style: TextStyle(fontSize: 11.sp, color: fg),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (!lead.canSubmitRefundClaim) return const SizedBox.shrink();
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _showRefundClaimSheet(context, c, lead),
+          icon: Icon(Icons.report_problem_outlined,
+              size: 14.sp, color: const Color(0xFFB45309)),
+          label: Text(
+            'Claim Refund (Invalid Lead)',
+            style: TextStyle(
+              fontSize: 11.5.sp,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFFB45309),
+            ),
+          ),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showLeadDetailSheet(
+    BuildContext context,
+    PartnerHomeController c,
+    PartnerLead initialLead,
+  ) {
+    final Rx<PartnerLead> leadRx = initialLead.obs;
+    final RxBool loadingDetail = true.obs;
+
+    c.fetchLeadDetail(initialLead).then((fresh) {
+      if (fresh != null) leadRx.value = fresh;
+      loadingDetail.value = false;
+    });
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18.w, 12.h, 18.w, 20.h),
+          child: Obx(() {
+            final l = leadRx.value;
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40.w,
+                      height: 4.h,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 14.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l.buyerName,
+                          style: PartnerText.title(17),
+                        ),
+                      ),
+                      if (loadingDetail.value)
+                        SizedBox(
+                          width: 16.w,
+                          height: 16.w,
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _darkGreen,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (l.leadCode.isNotEmpty) ...[
+                    SizedBox(height: 2.h),
+                    Text(
+                      'Lead ID: ${l.leadCode}',
+                      style: TextStyle(
+                        fontSize: 11.5.sp,
+                        color: const Color(0xFF64748B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: 12.h),
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(12.r),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6FAF8),
+                      borderRadius: BorderRadius.circular(14.r),
+                      border: Border.all(color: _mintBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l.propertyTitle,
+                          style: TextStyle(
+                            fontSize: 13.5.sp,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF062B49),
+                          ),
+                        ),
+                        if (l.location.isNotEmpty) ...[
+                          SizedBox(height: 4.h),
+                          Text(
+                            l.location,
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                        SizedBox(height: 8.h),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              l.formattedTotalPrice.isNotEmpty
+                                  ? l.formattedTotalPrice
+                                  : 'Price on request',
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                fontWeight: FontWeight.w800,
+                                color: _darkGreen,
+                              ),
+                            ),
+                            if (l.formattedPricePerArea != null)
+                              Text(
+                                l.formattedPricePerArea!,
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF062B49),
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (l.areaValue != null && l.areaUnit.isNotEmpty) ...[
+                          SizedBox(height: 4.h),
+                          Text(
+                            '${l.areaType.isNotEmpty ? '${l.areaType}: ' : ''}${l.areaValue} ${l.areaUnit}',
+                            style: TextStyle(
+                              fontSize: 11.5.sp,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  if (l.lastConversationNote.isNotEmpty ||
+                      l.canEditLastConversation)
+                    _lastConversationSection(ctx, c, l),
+                  if (l.refundClaim != null || l.canSubmitRefundClaim)
+                    _refundClaimSection(ctx, c, l),
+                  SizedBox(height: 12.h),
+                ],
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  void _showEditLastNoteSheet(
+    BuildContext context,
+    PartnerHomeController c,
+    PartnerLead lead,
+  ) {
+    final noteCtrl = TextEditingController(text: lead.lastConversationNote);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          18.w,
+          14.h,
+          18.w,
+          MediaQuery.of(ctx).viewInsets.bottom + 20.h,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Last Conversation Note', style: PartnerText.title(16)),
+            SizedBox(height: 4.h),
+            Text(
+              'Saves/replaces the latest note (max 2,000 characters).',
+              style: TextStyle(
+                fontSize: 11.5.sp,
+                color: const Color(0xFF64748B),
+              ),
+            ),
+            SizedBox(height: 12.h),
+            TextField(
+              controller: noteCtrl,
+              maxLines: 4,
+              maxLength: 2000,
+              decoration: InputDecoration(
+                hintText: 'e.g. Buyer requested a call on Friday.',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                  borderSide: const BorderSide(color: _darkGreen, width: 1.5),
+                ),
+              ),
+            ),
+            SizedBox(height: 10.h),
+            Obx(() {
+              final saving = c.noteSaving.value;
+              return ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final text = noteCtrl.text.trim();
+                        if (text.isEmpty) {
+                          AppToast.error('Please enter a non-empty note.');
+                          return;
+                        }
+                        final ok = await c.saveLastConversationNote(
+                          lead,
+                          note: text,
+                        );
+                        if (ok && ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _darkGreen,
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        'Save Note',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showRefundClaimSheet(
+    BuildContext context,
+    PartnerHomeController c,
+    PartnerLead lead,
+  ) {
+    final reasonCtrl = TextEditingController();
+    final detailsCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          18.w,
+          14.h,
+          18.w,
+          MediaQuery.of(ctx).viewInsets.bottom + 20.h,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Claim Invalid Lead Refund', style: PartnerText.title(16)),
+              SizedBox(height: 4.h),
+              Text(
+                'Refund amount is calculated automatically from your original unlock debit. One claim per debit.',
+                style: TextStyle(
+                  fontSize: 11.5.sp,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              TextField(
+                controller: reasonCtrl,
+                maxLength: 1000,
+                decoration: InputDecoration(
+                  labelText: 'Reason *',
+                  hintText: 'e.g. Buyer contact number is incorrect',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+              ),
+              SizedBox(height: 8.h),
+              TextField(
+                controller: detailsCtrl,
+                maxLines: 3,
+                maxLength: 2000,
+                decoration: InputDecoration(
+                  labelText: 'Additional details (optional)',
+                  hintText: 'e.g. Called twice; number is not assigned.',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+              ),
+              SizedBox(height: 10.h),
+              Obx(() {
+                final busy = c.refundSubmitting.value;
+                return ElevatedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final reason = reasonCtrl.text.trim();
+                          if (reason.isEmpty) {
+                            AppToast.error('Please enter a refund reason.');
+                            return;
+                          }
+                          final ok = await c.submitRefundClaim(
+                            lead,
+                            reason: reason,
+                            details: detailsCtrl.text.trim(),
+                          );
+                          if (ok && ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFB45309),
+                    padding: EdgeInsets.symmetric(vertical: 12.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                  child: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          'Submit Refund Claim',
+                          style: TextStyle(
+                            fontSize: 13.sp,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showMyRefundClaimsSheet(
+    BuildContext context,
+    PartnerHomeController c,
+  ) {
+    final RxString statusFilter = 'All'.obs;
+    c.loadMyRefundClaims();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        minChildSize: 0.45,
+        maxChildSize: 0.92,
+        builder: (_, scrollCtrl) => Padding(
+          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              Text('My Refund Claims', style: PartnerText.title(17)),
+              SizedBox(height: 10.h),
+              Obx(() {
+                const statuses = ['All', 'Pending', 'Approved', 'Rejected'];
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: statuses.map((st) {
+                      final active = statusFilter.value == st;
+                      return Padding(
+                        padding: EdgeInsets.only(right: 8.w),
+                        child: ChoiceChip(
+                          label: Text(st),
+                          selected: active,
+                          selectedColor: _darkGreen,
+                          labelStyle: TextStyle(
+                            color: active ? Colors.white : _darkGreen,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.sp,
+                          ),
+                          onSelected: (_) {
+                            statusFilter.value = st;
+                            c.loadMyRefundClaims(status: st);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              }),
+              SizedBox(height: 10.h),
+              Expanded(
+                child: Obx(() {
+                  if (c.refundClaimsLoading.value) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: _darkGreen),
+                    );
+                  }
+                  final items = c.refundClaims;
+                  if (items.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No refund claims found.',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    controller: scrollCtrl,
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => SizedBox(height: 10.h),
+                    itemBuilder: (_, i) {
+                      final claim = items[i];
+                      final color = claim.isApproved
+                          ? const Color(0xFF15803D)
+                          : claim.isRejected
+                              ? const Color(0xFFB91C1C)
+                              : const Color(0xFFB45309);
+                      final tint = claim.isApproved
+                          ? const Color(0xFFDCFCE7)
+                          : claim.isRejected
+                              ? const Color(0xFFFEE2E2)
+                              : const Color(0xFFFEF3C7);
+                      return Container(
+                        padding: EdgeInsets.all(12.r),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14.r),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  claim.leadId.isNotEmpty
+                                      ? claim.leadId
+                                      : 'Lead Refund',
+                                  style: TextStyle(
+                                    fontSize: 13.sp,
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xFF062B49),
+                                  ),
+                                ),
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 8.w, vertical: 3.h),
+                                  decoration: BoxDecoration(
+                                    color: tint,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    claim.isPending
+                                        ? 'Under Review'
+                                        : claim.status,
+                                    style: TextStyle(
+                                      fontSize: 10.5.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: color,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 5.h),
+                            Text(
+                              claim.reason,
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: const Color(0xFF334155),
+                              ),
+                            ),
+                            SizedBox(height: 6.h),
+                            Text(
+                              claim.isApproved
+                                  ? 'Refunded: ${claim.refundedCredits} credits'
+                                  : 'Claimed: ${claim.creditsClaimed} credits',
+                              style: TextStyle(
+                                fontSize: 11.5.sp,
+                                fontWeight: FontWeight.w700,
+                                color: color,
+                              ),
+                            ),
+                            if (claim.adminRemarks.isNotEmpty) ...[
+                              SizedBox(height: 4.h),
+                              Text(
+                                'Admin remark: ${claim.adminRemarks}',
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                }),
+              ),
+            ],
           ),
         ),
       ),

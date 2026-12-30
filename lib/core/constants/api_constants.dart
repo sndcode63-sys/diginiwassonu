@@ -226,6 +226,16 @@ class ApiConstants {
   static String leadClose(String id) => '/leads/$id/close';
   // PATCH /leads/:id/review
   static String leadReview(String id) => '/leads/$id/review';
+  // PATCH /leads/:id/last-conversation
+  static String leadLastConversation(String id) =>
+      '/leads/$id/last-conversation';
+  // POST /leads/refund-requests
+  static const String leadRefundRequests = '/leads/refund-requests';
+  // GET /leads/refund-requests/me
+  static const String leadRefundRequestsMe = '/leads/refund-requests/me';
+  // Legacy alias: POST /leads/:id/refund-request
+  static String leadRefundRequestLegacy(String id) =>
+      '/leads/$id/refund-request';
 
   // ==================== Visits (Partner) ====================
   static const String visitsSummary = '/visits/summary';

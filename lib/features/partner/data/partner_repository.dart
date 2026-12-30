@@ -1498,22 +1498,25 @@ class PartnerRepository {
   Future<List<PartnerLead>> getPartnerLeads(
       String partnerId, {
         String? status,
+        String? search,
         int page = 1,
         int limit = 50,
         Set<String>? propertyIds,
       }) async {
     try {
       Response? response;
+      final queryParams = <String, dynamic>{
+        'partnerId': partnerId,
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        'page': page,
+        'limit': limit,
+      };
       // 1. Try /leads/partner/:partnerId
       try {
         response = await _api.get(
           '${ApiConstants.leadsByPartner}/$partnerId',
-          queryParameters: {
-            'partnerId': partnerId,
-            if (status != null && status.isNotEmpty) 'status': status,
-            'page': page,
-            'limit': limit,
-          },
+          queryParameters: queryParams,
         );
       } on DioException catch (e) {
         if (e.response?.statusCode == 404) {
@@ -1521,12 +1524,7 @@ class PartnerRepository {
           try {
             response = await _api.get(
               ApiConstants.getPartnerLeads(partnerId),
-              queryParameters: {
-                'partnerId': partnerId,
-                if (status != null && status.isNotEmpty) 'status': status,
-                'page': page,
-                'limit': limit,
-              },
+              queryParameters: queryParams,
             );
           } catch (_) {
             rethrow;
@@ -1676,6 +1674,142 @@ class PartnerRepository {
       throw _exception(lastException, fallback: 'Could not unlock lead.');
     }
     throw PartnerApiException('Could not unlock lead.');
+  }
+
+  /// PATCH /leads/:id/last-conversation
+  /// Creates or replaces the latest conversation note for an unlocked lead.
+  /// Does not add a Contact History entry.
+  Future<PartnerLead> saveLastConversationNote({
+    required String leadId,
+    required String note,
+  }) async {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty || trimmed.length > 2000) {
+      throw PartnerApiException(
+        'Please enter a non-empty note (max 2,000 characters).',
+      );
+    }
+    try {
+      Response response;
+      try {
+        response = await _api.patch(
+          ApiConstants.leadLastConversation(leadId),
+          data: {'note': trimmed},
+        );
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 404 &&
+            !ApiConstants.leadLastConversation(leadId).startsWith('/v1/')) {
+          response = await _api.patch(
+            '/v1${ApiConstants.leadLastConversation(leadId)}',
+            data: {'note': trimmed},
+          );
+        } else {
+          rethrow;
+        }
+      }
+      final body = _asMap(response.data);
+      _ensureSuccess(body, fallback: 'Could not save conversation note.');
+      return PartnerLead(asMap(body['data']));
+    } on DioException catch (e, st) {
+      AppLogger.e('saveLastConversationNote failed', e, st);
+      throw _exception(e, fallback: 'Could not save conversation note.');
+    }
+  }
+
+  /// POST /leads/refund-requests
+  /// Submits an invalid-lead refund claim. Amount is derived by the server
+  /// from the original unlock debit transaction.
+  Future<PartnerLeadRefundClaim> submitLeadRefundRequest({
+    required String leadId,
+    required String reason,
+    String? details,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty || cleanReason.length > 1000) {
+      throw PartnerApiException(
+        'Please enter a refund reason (max 1,000 characters).',
+      );
+    }
+    final cleanDetails = details?.trim();
+    if (cleanDetails != null && cleanDetails.length > 2000) {
+      throw PartnerApiException(
+        'Additional details cannot exceed 2,000 characters.',
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'leadId': leadId,
+      'reason': cleanReason,
+      if (cleanDetails != null && cleanDetails.isNotEmpty)
+        'details': cleanDetails,
+    };
+
+    try {
+      Response response;
+      try {
+        response = await _api.post(
+          ApiConstants.leadRefundRequests,
+          data: payload,
+        );
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 404) {
+          response = await _api.post(
+            '/v1${ApiConstants.leadRefundRequests}',
+            data: payload,
+          );
+        } else {
+          rethrow;
+        }
+      }
+      final body = _asMap(response.data);
+      _ensureSuccess(body, fallback: 'Could not submit refund claim.');
+      return PartnerLeadRefundClaim(asMap(body['data']));
+    } on DioException catch (e, st) {
+      AppLogger.e('submitLeadRefundRequest failed', e, st);
+      throw _exception(e, fallback: 'Could not submit refund claim.');
+    }
+  }
+
+  /// GET /leads/refund-requests/me
+  /// Returns the authenticated partner's own refund claims, newest first.
+  Future<List<PartnerLeadRefundClaim>> getMyRefundClaims({
+    String? status,
+    int page = 1,
+    int limit = 20,
+    String? requestId,
+  }) async {
+    final query = <String, dynamic>{
+      if (status != null && status.isNotEmpty && status.toLowerCase() != 'all')
+        'status': status,
+      'page': page,
+      'limit': limit,
+      if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
+    };
+
+    try {
+      Response response;
+      try {
+        response = await _api.get(
+          ApiConstants.leadRefundRequestsMe,
+          queryParameters: query,
+        );
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 404) {
+          response = await _api.get(
+            '/v1${ApiConstants.leadRefundRequestsMe}',
+            queryParameters: query,
+          );
+        } else {
+          rethrow;
+        }
+      }
+      final body = _asMap(response.data);
+      _ensureSuccess(body, fallback: 'Could not load refund claims.');
+      return extractDataList(body).map(PartnerLeadRefundClaim.new).toList();
+    } on DioException catch (e, st) {
+      AppLogger.e('getMyRefundClaims failed', e, st);
+      throw _exception(e, fallback: 'Could not load refund claims.');
+    }
   }
 
   /// PATCH /leads/:id/allocate-subpartner

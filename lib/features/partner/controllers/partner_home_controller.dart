@@ -104,6 +104,11 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
   final RxList<PartnerLead> leads = <PartnerLead>[].obs;
   final RxString leadsTab = 'Available'.obs;
   final RxBool unlockLoading = false.obs;
+  final RxBool noteSaving = false.obs;
+  final RxBool refundSubmitting = false.obs;
+  final RxBool refundClaimsLoading = false.obs;
+  final RxList<PartnerLeadRefundClaim> refundClaims =
+      <PartnerLeadRefundClaim>[].obs;
 
   // Properties
   final RxBool propertiesLoading = false.obs;
@@ -1324,6 +1329,150 @@ class PartnerHomeController extends GetxController with WidgetsBindingObserver {
       await loadLeads();
     } catch (e) {
       _handleError(e);
+    }
+  }
+
+  /// GET /leads/partner/:partnerId/:id
+  /// Fetches fresh lead detail (area pricing, note, refund claim summary).
+  Future<PartnerLead?> fetchLeadDetail(PartnerLead lead) async {
+    if (isBypassSession.value || partnerId.value.isEmpty) return lead;
+    final identifier = lead.id.isNotEmpty ? lead.id : lead.leadCode;
+    if (identifier.isEmpty) return lead;
+    try {
+      final fresh = await _repo.getPartnerLeadById(
+        partnerId: partnerId.value,
+        leadId: identifier,
+      );
+      final idx = leads.indexWhere((l) => l.id == lead.id || l.id == fresh.id);
+      if (idx != -1) {
+        final merged = Map<String, dynamic>.from(leads[idx].raw);
+        fresh.raw.forEach((k, v) => merged[k] = v);
+        final updated = PartnerLead(merged);
+        leads[idx] = updated;
+        leads.refresh();
+        return updated;
+      }
+      return fresh;
+    } catch (e) {
+      AppLogger.e('fetchLeadDetail failed', e);
+      return lead;
+    }
+  }
+
+  /// PATCH /leads/:id/last-conversation
+  /// Creates or replaces the latest conversation note for an unlocked lead.
+  Future<bool> saveLastConversationNote(
+    PartnerLead lead, {
+    required String note,
+  }) async {
+    if (isBypassSession.value) {
+      _toast('Note editing is disabled in demo mode.', isError: true);
+      return false;
+    }
+    final identifier = lead.id.isNotEmpty ? lead.id : lead.leadCode;
+    if (identifier.isEmpty) {
+      _toast('Could not identify this lead.', isError: true);
+      return false;
+    }
+    noteSaving.value = true;
+    try {
+      final updated = await _repo.saveLastConversationNote(
+        leadId: identifier,
+        note: note,
+      );
+      final idx = leads.indexWhere((l) => l.id == lead.id || l.id == updated.id);
+      if (idx != -1) {
+        final merged = Map<String, dynamic>.from(leads[idx].raw);
+        merged['lastConversationNote'] =
+            updated.raw['lastConversationNote'] ?? note.trim();
+        if (updated.raw['lastConversationAt'] != null) {
+          merged['lastConversationAt'] = updated.raw['lastConversationAt'];
+        }
+        if (updated.raw['lastConversationUpdatedBy'] != null) {
+          merged['lastConversationUpdatedBy'] =
+              updated.raw['lastConversationUpdatedBy'];
+        }
+        leads[idx] = PartnerLead(merged);
+        leads.refresh();
+      }
+      _toast('Latest note saved');
+      return true;
+    } catch (e) {
+      _handleError(e);
+      return false;
+    } finally {
+      noteSaving.value = false;
+    }
+  }
+
+  /// POST /leads/refund-requests
+  /// Submits an invalid-lead refund claim. Server derives exact credit amount.
+  Future<bool> submitRefundClaim(
+    PartnerLead lead, {
+    required String reason,
+    String? details,
+  }) async {
+    if (isBypassSession.value) {
+      _toast('Refund claims are disabled in demo mode.', isError: true);
+      return false;
+    }
+    final identifier = lead.leadCode.isNotEmpty ? lead.leadCode : lead.id;
+    if (identifier.isEmpty) {
+      _toast('Could not identify this lead.', isError: true);
+      return false;
+    }
+    refundSubmitting.value = true;
+    try {
+      final claim = await _repo.submitLeadRefundRequest(
+        leadId: identifier,
+        reason: reason,
+        details: details,
+      );
+      final idx = leads.indexWhere((l) => l.id == lead.id);
+      if (idx != -1) {
+        final merged = Map<String, dynamic>.from(leads[idx].raw);
+        merged['canSubmitRefundClaim'] = false;
+        merged['refundClaim'] = claim.raw;
+        leads[idx] = PartnerLead(merged);
+        leads.refresh();
+      }
+      refundClaims.insert(0, claim);
+      _toast('Refund claim submitted and is Under Review.');
+      return true;
+    } catch (e) {
+      _handleError(e);
+      await loadLeads(silent: true);
+      return false;
+    } finally {
+      refundSubmitting.value = false;
+    }
+  }
+
+  /// GET /leads/refund-requests/me
+  /// Fetches authenticated partner's refund claim history and refreshes wallet
+  /// when any claim is Approved.
+  Future<void> loadMyRefundClaims({
+    String? status,
+    bool silent = false,
+  }) async {
+    if (isBypassSession.value) return;
+    if (!silent) refundClaimsLoading.value = true;
+    try {
+      final list = await _repo.getMyRefundClaims(
+        status: status,
+        page: 1,
+        limit: 50,
+      );
+      refundClaims.assignAll(list);
+      final hasApproved = list.any((c) => c.isApproved);
+      if (hasApproved) {
+        unawaited(loadCredits(silent: true));
+      }
+    } catch (e) {
+      if (!silent) _handleError(e);
+      AppLogger.e('loadMyRefundClaims failed', e);
+    } finally {
+      if (!silent) refundClaimsLoading.value = false;
     }
   }
 
