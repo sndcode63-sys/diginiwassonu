@@ -17,6 +17,12 @@ class MyApp extends StatelessWidget {
       designSize: const Size(375, 812),
       minTextAdapt: true,
       splitScreenMode: true,
+      // The default font scaler uses the width ratio only. On a tablet or a
+      // desktop window the width ratio is much larger than the height ratio,
+      // so fonts would grow much faster than the rest of the layout. Scale text
+      // with the smaller of the two ratios instead.
+      fontSizeResolver: (fontSize, instance) =>
+          fontSize * instance.scaleText,
       builder: (context, child) {
         return GetMaterialApp(
           scaffoldMessengerKey: AppToast.messengerKey,

@@ -767,7 +767,7 @@ class _HomeScreenState extends State<HomeScreen> {
         )),
       ),
       Padding(
-          padding: EdgeInsets.only(top: 20.h),
+          padding: EdgeInsets.only(top: 22.h),
           child: ServiceStoriesSection(controller: controller)),
       rx(() {
         final hasNew =
@@ -841,7 +841,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: EdgeInsets.only(top: 22.h),
           child: const FutureEcosystemWidget()),
       Padding(
-          padding: EdgeInsets.only(top: 24.h),
+          padding: EdgeInsets.only(top: 22.h),
           child: _buildCommunityTestimonialsSection(context)),
       Padding(padding: EdgeInsets.only(top: 22.h), child: _buildFollowUsCard()),
       Padding(
@@ -3793,14 +3793,29 @@ class _PropertyCardState extends State<_PropertyCard> {
                     children: [
                       Expanded(
                         child: Text(widget.title,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.fade,
-                            style: _t(15, FontWeight.w700, _ink)),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _t(14.5, FontWeight.w700, _ink, h: 1.25)),
                       ),
-                      SizedBox(width: 8.w),
+                    ],
+                  ),
+                  SizedBox(height: 6.h),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
                       Text(widget.priceText,
-                          style: _t(15, FontWeight.w800, _green)),
+                          style: _t(17, FontWeight.w800, _green)),
+                      if ((widget.typeText ?? '').trim().isNotEmpty) ...[
+                        SizedBox(width: 6.w),
+                        Flexible(
+                          child: Text(widget.typeText!,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.fade,
+                              style: _t(11.5, FontWeight.w600, _muted)),
+                        ),
+                      ],
                     ],
                   ),
                   SizedBox(height: 4.h),
@@ -3818,24 +3833,6 @@ class _PropertyCardState extends State<_PropertyCard> {
                       ),
                     ],
                   ),
-                  if ((widget.typeText ?? '').trim().isNotEmpty) ...[
-                    SizedBox(height: 6.h),
-                    Container(
-                      padding:
-                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEBF5F2),
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      child: Text(
-                        widget.typeText!,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                        style: _t(11, FontWeight.w600, _green),
-                      ),
-                    ),
-                  ],
                   if (widget.showButton) ...[
                     SizedBox(height: 10.h),
                     Container(

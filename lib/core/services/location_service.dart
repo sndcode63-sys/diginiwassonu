@@ -84,7 +84,7 @@ class LocationException implements Exception {
 /// needs on the login/registration screens: check that location services
 /// are on, request permission if needed, then fetch a single fix.
 class LocationService {
-  final Geocoding _geocoding = Geocoding();
+  Geocoding? _geocoding;
 
   /// Opens the system "Allow location access?" dialog if needed and
   /// returns the device's current position, reverse-geocoded into an
@@ -144,7 +144,11 @@ class LocationService {
   /// a nice-to-have, not something that should block login/registration.
   Future<_Placemark?> _reverseGeocode(double latitude, double longitude) async {
     try {
-      final placemarks = await _geocoding.placemarkFromCoordinates(latitude, longitude);
+      _geocoding ??= Geocoding();
+      final placemarks = await _geocoding!.placemarkFromCoordinates(
+        latitude,
+        longitude,
+      );
       if (placemarks.isEmpty) return null;
       final p = placemarks.first;
       final addressLine = [p.street, p.subLocality, p.locality]

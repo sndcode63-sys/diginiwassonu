@@ -1,24 +1,22 @@
-
-
 import 'package:diginiwas/app.dart';
-import 'package:flutter/material.dart';
+import 'package:diginiwas/features/splash/presentation/splash_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('the app builds and shows the splash screen',
+      (WidgetTester tester) async {
+    // MyApp creates the GetX material app and the initial binding, so it is
+    // pumped directly. Wrapping it in another GetMaterialApp would create a
+    // second navigator and duplicate keys.
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // The splash route is built lazily on the first frame.
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    // SplashScreen is the first page registered in AppPages.
+    expect(find.byType(SplashScreen), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // It must render content, not an empty page.
+    expect(tester.takeException(), isNull);
   });
 }
