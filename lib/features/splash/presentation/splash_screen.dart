@@ -7,6 +7,7 @@ import '../../../core/routes/app_pages.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/permission_gate_screen.dart';
+import 'welcome_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -41,11 +42,14 @@ class _SplashScreenState extends State<SplashScreen> {
   Future<void> _preloadNextRoute() async {
     try {
       final session = await Get.find<AuthRepository>().getStoredSession();
-      _preloadedRoute = session != null
-          ? dashboardRouteForRole(session['role'] as String?)
-          : AppRoutes.chooseRole;
+      if (session != null) {
+        _preloadedRoute = dashboardRouteForRole(session['role'] as String?);
+      } else {
+        final seen = await WelcomeScreen.hasSeen();
+        _preloadedRoute = seen ? AppRoutes.chooseRole : AppRoutes.welcome;
+      }
     } catch (_) {
-      _preloadedRoute = AppRoutes.chooseRole;
+      _preloadedRoute = AppRoutes.welcome;
     }
   }
 
@@ -64,16 +68,19 @@ class _SplashScreenState extends State<SplashScreen> {
     if (route == null) {
       try {
         final session = await Get.find<AuthRepository>().getStoredSession();
-        route = session != null
-            ? dashboardRouteForRole(session['role'] as String?)
-            : AppRoutes.chooseRole;
+        if (session != null) {
+          route = dashboardRouteForRole(session['role'] as String?);
+        } else {
+          final seen = await WelcomeScreen.hasSeen();
+          route = seen ? AppRoutes.chooseRole : AppRoutes.welcome;
+        }
       } catch (_) {
-        route = AppRoutes.chooseRole;
+        route = AppRoutes.welcome;
       }
     }
 
     if (!mounted) return;
-    if (route == AppRoutes.chooseRole) {
+    if (route == AppRoutes.chooseRole || route == AppRoutes.welcome) {
       Get.offAllNamed(route);
     } else {
       await AppPermissionHelper.navigateWithPermissionGate(route);

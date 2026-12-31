@@ -35,6 +35,7 @@ import '../../features/seller/presentation/seller_insights.dart';
 import '../../features/seller/presentation/seller_registration_screen.dart';
 import '../../features/seller/presentation/seller_notifications_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
+import '../../features/splash/presentation/welcome_screen.dart';
 import 'app_routes.dart';
 import 'app_transitions.dart';
 // replace stack
@@ -45,6 +46,12 @@ class AppPages {
     GetPage(
       name: AppRoutes.splash,
       page: () => const SplashScreen(),
+      customTransition: GentleFadeScaleTransition(),
+      transitionDuration: AppPageTransitions.fadeDuration,
+    ),
+    GetPage(
+      name: AppRoutes.welcome,
+      page: () => const WelcomeScreen(),
       customTransition: GentleFadeScaleTransition(),
       transitionDuration: AppPageTransitions.fadeDuration,
     ),

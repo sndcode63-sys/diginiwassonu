@@ -5,6 +5,7 @@ abstract class AppRoutes {
   AppRoutes._();
 
   static const splash = '/splash';
+  static const welcome = '/welcome';
   static const chooseRole = '/choose-role';
   static const registration = '/registration';
   static const otp = '/otp';

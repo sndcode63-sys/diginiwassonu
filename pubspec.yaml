@@ -81,7 +81,9 @@ flutter:
     - assets/diginiwas_logo_reveal_9x16_1080p.mp4
     - assets/images/app_icon.png
     - assets/images/
+    - assets/images/onboarding/
     - assets/images/partner/
     - assets/images/empty_states/
     - assets/icons/
     - assets/google_fonts/
+    - shorebird.yaml
