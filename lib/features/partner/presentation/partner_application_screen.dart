@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/auth_config.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/validators.dart';
@@ -413,10 +414,10 @@ class _PartnerApplicationScreenState extends State<PartnerApplicationScreen> {
   /// Open Google Map picker to search or drag-and-drop location
   Future<void> _pickLocationOnMap() async {
     try {
-      final LatLng? picked = await Navigator.push(
+      final LatLng? picked = await Navigator.push<LatLng>(
         context,
-        MaterialPageRoute(
-          builder: (_) => const MapPickerScreen(),
+        AppPageTransitions.smoothRoute<LatLng>(
+          const MapPickerScreen(),
         ),
       );
       if (picked != null) {

@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/services/account_service.dart';
 import '../../../core/utils/app_layout.dart';
 import '../../../core/utils/seller_animated_widgets.dart';
@@ -80,8 +81,8 @@ class AgentProfileScreen extends StatelessWidget {
                       child: GestureDetector(
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const CreditWalletScreen(),
+                          AppPageTransitions.smoothRoute(
+                            const CreditWalletScreen(),
                           ),
                         ),
                         child: Container(

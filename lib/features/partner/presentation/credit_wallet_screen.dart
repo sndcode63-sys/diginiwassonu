@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../controllers/partner_home_controller.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/utils/app_layout.dart';
 import 'partner_bottom_sheets.dart';
 import 'partner_transaction_history_screen.dart';
@@ -553,8 +554,8 @@ class _CreditWalletScreenState extends State<CreditWalletScreen> {
                     borderRadius: BorderRadius.circular(16.r),
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const PartnerTransactionHistoryScreen(),
+                      AppPageTransitions.smoothRoute(
+                        const PartnerTransactionHistoryScreen(),
                       ),
                     ),
                     child: Padding(

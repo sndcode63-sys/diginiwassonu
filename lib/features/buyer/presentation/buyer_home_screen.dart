@@ -36,7 +36,6 @@ import 'niwas_ai_screen.dart';
 import 'view_all_screen.dart';
 import 'select_city_screen.dart';
 import 'widgets/service_stories_section.dart';
-import 'widgets/buyer_morphic_ui.dart';
 import '../../../core/utils/animation_utils.dart';
 import '../../../core/widgets/app_toast.dart';
 
@@ -3641,7 +3640,8 @@ class _PropertyCard extends StatefulWidget {
   State<_PropertyCard> createState() => _PropertyCardState();
 }
 
-class _PropertyCardState extends State<_PropertyCard> {
+class _PropertyCardState extends State<_PropertyCard>
+    with WidgetsBindingObserver {
   late PageController _pageController;
   Timer? _timer;
   int _currentPage = 0;
@@ -3649,8 +3649,21 @@ class _PropertyCardState extends State<_PropertyCard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController();
     _startTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startTimer();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _timer?.cancel();
+    }
   }
 
   @override
@@ -3682,6 +3695,7 @@ class _PropertyCardState extends State<_PropertyCard> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _pageController.dispose();
     super.dispose();

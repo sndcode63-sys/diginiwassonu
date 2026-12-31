@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -26,15 +27,25 @@ class AgentLeadsScreen extends StatefulWidget {
 class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final RxString _searchQuery = ''.obs;
+  Timer? _searchDebounce;
 
   static const Color _navy = Color(0xFF0C233B);
   static const Color _darkGreen = Color(0xFF065F46);
   static const Color _mintBorder = Color(0xFFD5EEE2);
 
+  void _onSearchChanged(String raw) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      final trimmed = raw.trim();
+      if (_searchQuery.value != trimmed) {
+        _searchQuery.value = trimmed;
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
-    _searchCtrl.addListener(() => _searchQuery.value = _searchCtrl.text.trim());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = ensurePartnerHomeController();
       c.loadCreditSettings();
@@ -43,6 +54,7 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -142,15 +154,12 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
         return RefreshIndicator(
           onRefresh: c.loadLeads,
           color: _darkGreen,
-          child: SingleChildScrollView(
+          child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: AppLayout.tabShellBottom(context)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(height: 12.h),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 0),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
+                sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -210,8 +219,11 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                         controller: _searchCtrl,
                         hintText:
                         'Search leads by buyer name, phone, or title...',
-                        onChanged: (v) => _searchQuery.value = v,
-                        onClear: () => _searchQuery.value = '',
+                        onChanged: _onSearchChanged,
+                        onClear: () {
+                          _searchDebounce?.cancel();
+                          _searchQuery.value = '';
+                        },
                       ),
 
                       SizedBox(height: 14.h),
@@ -236,45 +248,66 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
                       ),
 
                       SizedBox(height: 16.h),
-
-                      if (c.leadsLoading.value)
-                        Padding(
-                          padding: EdgeInsets.all(24.r),
-                          child: ShimmerGroup(
-                            child: Column(
-                              children: List.generate(
-                                3,
-                                    (_) => Padding(
-                                  padding: EdgeInsets.only(bottom: 12.h),
-                                  child: ShimmerBox(
-                                    height: 130.h,
-                                    width: double.infinity,
-                                    borderRadius: 18.r,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (leads.isEmpty)
-                        _emptyLeadsState(context)
-                      else
-                        Column(
-                          children: List.generate(leads.length, (i) {
-                            return StaggeredSlideEntrance(
-                              index: i + 2,
-                              child: Padding(
-                                padding: EdgeInsets.only(bottom: 14.h),
-                                child: _dynamicLeadCard(context, c, leads[i]),
-                              ),
-                            );
-                          }),
-                        ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              if (c.leadsLoading.value)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    16.w,
+                    8.h,
+                    16.w,
+                    AppLayout.tabShellBottom(context),
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: ShimmerGroup(
+                      child: Column(
+                        children: List.generate(
+                          3,
+                          (_) => Padding(
+                            padding: EdgeInsets.only(bottom: 12.h),
+                            child: ShimmerBox(
+                              height: 130.h,
+                              width: double.infinity,
+                              borderRadius: 18.r,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (leads.isEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    16.w,
+                    0,
+                    16.w,
+                    AppLayout.tabShellBottom(context),
+                  ),
+                  sliver: SliverToBoxAdapter(child: _emptyLeadsState(context)),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    16.w,
+                    0,
+                    16.w,
+                    AppLayout.tabShellBottom(context),
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: leads.length,
+                    itemBuilder: (_, i) => StaggeredSlideEntrance(
+                      index: i > 6 ? 6 : i + 2,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 14.h),
+                        child: _dynamicLeadCard(context, c, leads[i]),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       }),
@@ -2440,8 +2473,9 @@ class _AgentLeadsScreenState extends State<AgentLeadsScreen> {
               Expanded(
                 child: Obx(() {
                   if (c.refundClaimsLoading.value) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: _darkGreen),
+                    return AppSkeleton.list(
+                      count: 4,
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
                     );
                   }
                   final items = c.refundClaims;

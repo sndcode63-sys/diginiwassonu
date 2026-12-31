@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DigiNiwas — 4 Smooth Bottom Navigation Previews</title>
+  <style>
+    :root {
+      --navy: #062B49;
+      --green: #065F46;
+      --brand: #0A5C4A;
+      --turquoise: #13B99A;
+      --bg: #F4F7F6;
+      --surface: #FFFFFF;
+      --muted: #64748B;
+      --border: #E2ECE8;
+      --dur: 380ms;
+      --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+      --smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(19, 185, 154, 0.12), transparent 40%),
+        radial-gradient(circle at 88% 85%, rgba(6, 43, 73, 0.09), transparent 42%),
+        #ECF2F0;
+      color: var(--navy);
+      min-height: 100vh;
+      padding: 24px 20px 44px;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--navy), var(--brand));
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 20px rgba(6, 43, 73, 0.2);
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+
+    .header p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .role-tabs {
+      display: inline-flex;
+      background: #fff;
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 999px;
+      gap: 4px;
+      box-shadow: 0 4px 14px rgba(6, 43, 73, 0.05);
+    }
+
+    .role-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 200ms var(--smooth);
+    }
+
+    .role-btn.active {
+      background: linear-gradient(135deg, var(--navy), var(--brand));
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(6, 95, 70, 0.25);
+    }
+
+    /* Layout */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; justify-items: center; }
+      .left { width: 100%; }
+    }
+
+    .left {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--muted);
+      margin-bottom: -6px;
+    }
+
+    .style-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .style-grid { grid-template-columns: 1fr; }
+    }
+
+    .style-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 15px 15px 14px;
+      text-align: left;
+      cursor: pointer;
+      position: relative;
+      transition: transform 180ms var(--spring), border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .style-card:hover {
+      transform: translateY(-2px);
+      border-color: #B8D4C9;
+      box-shadow: 0 10px 24px rgba(6, 43, 73, 0.06);
+    }
+
+    .style-card.active {
+      border-color: var(--turquoise);
+      background: linear-gradient(180deg, rgba(19, 185, 154, 0.07) 0%, #fff 100%);
+      box-shadow: 0 14px 28px rgba(19, 185, 154, 0.16);
+    }
+
+    .num {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--navy);
+      font-size: 12px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+      transition: all 180ms ease;
+    }
+
+    .style-card.active .num {
+      background: var(--turquoise);
+      color: #fff;
+    }
+
+    .badge {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(6, 43, 73, 0.06);
+      color: var(--navy);
+    }
+
+    .style-card.active .badge {
+      background: rgba(19, 185, 154, 0.18);
+      color: var(--green);
+    }
+
+    .style-card h3 {
+      font-size: 14.5px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .style-card p {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      background: #F1F5F9;
+      color: var(--navy);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .speed-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .speed-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--navy);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .speed-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+
+    .demo-btn {
+      border: none;
+      background: linear-gradient(135deg, var(--turquoise), var(--green));
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(19, 185, 154, 0.28);
+    }
+
+    .info-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .info-box strong { color: var(--navy); }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      background: #F1F5F9;
+      color: var(--navy);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Phone */
+    .phone-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 20px;
+    }
+
+    .phone {
+      width: 364px;
+      height: 700px;
+      border-radius: 44px;
+      background: #0D1B2A;
+      padding: 11px;
+      box-shadow:
+        0 32px 72px rgba(6, 43, 73, 0.28),
+        0 8px 20px rgba(6, 43, 73, 0.14),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    .viewport {
+      width: 100%;
+      height: 100%;
+      border-radius: 34px;
+      background: var(--bg);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .island {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 96px;
+      height: 24px;
+      border-radius: 999px;
+      background: #0A141F;
+      z-index: 40;
+    }
+
+    .status {
+      padding: 14px 24px 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--navy);
+      z-index: 20;
+    }
+
+    .screen-header {
+      padding: 10px 20px 14px;
+    }
+
+    .screen-role {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--brand);
+      margin-bottom: 3px;
+    }
+
+    .screen-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.4px;
+    }
+
+    .screen-content {
+      flex: 1;
+      padding: 0 18px 110px;
+      overflow: hidden;
+      transition: transform var(--dur) var(--smooth), opacity 220ms ease;
+    }
+
+    .screen-content.switching {
+      opacity: 0.25;
+      transform: translateY(10px) scale(0.985);
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+
+    .stat {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 10px;
+      box-shadow: 0 6px 16px rgba(6, 43, 73, 0.04);
+    }
+
+    .stat-v {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .stat-l {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mock-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 11px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 6px 18px rgba(6, 43, 73, 0.045);
+    }
+
+    .mock-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(19, 185, 154, 0.16), rgba(6, 95, 70, 0.12));
+      display: grid;
+      place-items: center;
+      color: var(--brand);
+      flex-shrink: 0;
+    }
+
+    .mock-title { font-size: 13px; font-weight: 800; color: var(--navy); }
+    .mock-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* =====================================================
+       BOTTOM NAVIGATION HOST (4 UNIQUE ANIMATED STYLES)
+    ====================================================== */
+    .nav-host {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 0 14px 16px;
+      z-index: 30;
+    }
+
+    /* Home gesture bar */
+    .home-bar {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(6, 43, 73, 0.22);
+      z-index: 35;
+    }
+
+    .nav-bar {
+      position: relative;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      user-select: none;
+    }
+
+    .nav-item {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      z-index: 2;
+      color: #64748B;
+      -webkit-tap-highlight-color: transparent;
+      transition: color var(--dur) ease, flex var(--dur) var(--smooth), transform 140ms ease;
+    }
+
+    .nav-item:active {
+      transform: scale(0.92);
+    }
+
+    .nav-item svg {
+      width: 22px;
+      height: 22px;
+      transition: transform var(--dur) var(--spring), stroke-width var(--dur) ease;
+    }
+
+    .nav-item span {
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: opacity var(--dur) ease, transform var(--dur) var(--smooth), color var(--dur) ease;
+    }
+
+    .nav-item.active {
+      color: var(--brand);
+    }
+
+    /* --- STYLE 1: Sliding Liquid Pill --- */
+    .mode-pill .nav-bar {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-radius: 26px;
+      padding: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 14px 36px rgba(6, 43, 73, 0.14), 0 2px 6px rgba(6, 43, 73, 0.05);
+    }
+
+    .liquid-pill {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 6px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(19, 185, 154, 0.18), rgba(6, 95, 70, 0.12));
+      border: 1px solid rgba(19, 185, 154, 0.25);
+      z-index: 1;
+      transition: transform var(--dur) var(--spring), width var(--dur) var(--spring);
+      display: none;
+    }
+
+    .mode-pill .liquid-pill { display: block; }
+    .mode-pill .nav-item.active svg { transform: translateY(-2px) scale(1.1); }
+    .mode-pill .nav-item.active span { font-weight: 800; }
+
+    /* --- STYLE 2: Glass Dock + Sliding Top Glow Bar --- */
+    .mode-glow .nav-bar {
+      background: rgba(6, 43, 73, 0.94);
+      backdrop-filter: blur(22px);
+      border-radius: 26px;
+      padding: 0 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 40px rgba(6, 43, 73, 0.34);
+    }
+
+    .mode-glow .nav-item { color: rgba(255, 255, 255, 0.56); }
+    .mode-glow .nav-item.active { color: #2DE0BE; }
+    .mode-glow .nav-item.active svg {
+      transform: translateY(-2px) scale(1.08);
+      filter: drop-shadow(0 0 8px rgba(45, 224, 190, 0.55));
+    }
+
+    .glow-indicator {
+      position: absolute;
+      top: 0;
+      left: 6px;
+      height: 3.5px;
+      border-radius: 0 0 6px 6px;
+      display: none;
+      justify-content: center;
+      z-index: 3;
+      transition: transform var(--dur) var(--spring), width var(--dur) var(--spring);
+    }
+
+    .glow-indicator::before {
+      content: "";
+      width: 30px;
+      height: 3.5px;
+      border-radius: 0 0 6px 6px;
+      background: #13B99A;
+      box-shadow: 0 3px 14px rgba(19, 185, 154, 0.95);
+    }
+
+    .glow-indicator::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      width: 56px;
+      height: 46px;
+      background: radial-gradient(ellipse at top, rgba(19, 185, 154, 0.30), transparent 72%);
+      pointer-events: none;
+    }
+
+    .mode-glow .glow-indicator { display: flex; }
+
+    /* --- STYLE 3: Expanding Capsule --- */
+    .mode-expand .nav-bar {
+      background: #fff;
+      border-radius: 28px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 34px rgba(6, 43, 73, 0.12);
+      gap: 4px;
+    }
+
+    .mode-expand .nav-item {
+      flex-direction: row;
+      gap: 0;
+      border-radius: 22px;
+      height: 48px;
+      flex: 1;
+      padding: 0 6px;
+      transition: flex var(--dur) var(--smooth), background var(--dur) ease, color var(--dur) ease, gap var(--dur) var(--smooth);
+    }
+
+    .mode-expand .nav-item span {
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      font-size: 11px;
+      transition: max-width var(--dur) var(--smooth), opacity 180ms ease;
+    }
+
+    .mode-expand .nav-item.active {
+      flex: 1.95;
+      background: linear-gradient(135deg, var(--green), var(--turquoise));
+      color: #fff;
+      gap: 6px;
+      box-shadow: 0 8px 18px rgba(19, 185, 154, 0.30);
+    }
+
+    .mode-expand .nav-item.active span {
+      max-width: 90px;
+      opacity: 1;
+    }
+
+    /* --- STYLE 4: Floating Circle / Wave Lift --- */
+    .mode-wave .nav-bar {
+      background: #fff;
+      border-radius: 26px;
+      padding: 0 6px;
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 34px rgba(6, 43, 73, 0.14);
+    }
+
+    .wave-orb {
+      position: absolute;
+      top: -18px;
+      left: 6px;
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand), var(--turquoise));
+      box-shadow: 0 10px 22px rgba(10, 92, 74, 0.38), 0 0 0 5px var(--bg);
+      z-index: 2;
+      display: none;
+      transition: transform var(--dur) var(--spring);
+      pointer-events: none;
+    }
+
+    .mode-wave .wave-orb { display: block; }
+
+    .mode-wave .nav-item svg {
+      z-index: 3;
+      transition: transform var(--dur) var(--spring), color var(--dur) ease;
+    }
+
+    .mode-wave .nav-item span {
+      font-size: 9.5px;
+      transition: opacity 200ms ease, transform var(--dur) var(--smooth);
+    }
+
+    .mode-wave .nav-item.active svg {
+      color: #fff;
+      transform: translateY(-23px) scale(1.08);
+    }
+
+    .mode-wave .nav-item.active span {
+      color: var(--brand);
+      font-weight: 800;
+      transform: translateY(-2px);
+    }
+
+    /* Special Buyer Center AI Accent */
+    .nav-item.ai-slot .ai-dot {
+      position: absolute;
+      top: 10px;
+      right: calc(50% - 14px);
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #F59E0B;
+      box-shadow: 0 0 0 2px #fff;
+    }
+    .mode-wave .nav-item.ai-slot.active .ai-dot,
+    .mode-glow .nav-item.ai-slot .ai-dot {
+      box-shadow: 0 0 0 2px var(--navy);
+    }
+
+    .caption {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .caption strong { color: var(--navy); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">DN</div>
+        <div>
+          <h1>Bottom Navigation — 4 Smooth Animation Previews</h1>
+          <p>Partner, Buyer & Seller ke real tabs pe click karke smoothness compare karein</p>
+        </div>
+      </div>
+
+      <div class="role-tabs" id="roleTabs">
+        <button class="role-btn active" data-role="partner">Partner (5)</button>
+        <button class="role-btn" data-role="buyer">Buyer (4+AI)</button>
+        <button class="role-btn" data-role="seller">Seller (4)</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Controls -->
+      <section class="left">
+        <div class="section-label">Choose Style (Press 1–4)</div>
+        <div class="style-grid" id="styleGrid">
+          <button class="style-card active" data-mode="pill">
+            <span class="badge">Recommended</span>
+            <div class="num">1</div>
+            <h3>Sliding Liquid Pill</h3>
+            <p>Ek frosted capsule pill spring physics ke saath active tab pe glide karta hai + soft icon lift.</p>
+            <div class="chips">
+              <span class="chip">Spring Glide</span>
+              <span class="chip">Clean & Light</span>
+            </div>
+          </button>
+
+          <button class="style-card" data-mode="glow">
+            <span class="badge">Luxury</span>
+            <div class="num">2</div>
+            <h3>Navy Glass + Top Glow Bar</h3>
+            <p>DigiNiwas Navy dock ke upar turquoise neon bar aur radial spotlight smoothly slide karta hai.</p>
+            <div class="chips">
+              <span class="chip">High Contrast</span>
+              <span class="chip">Modern Pro</span>
+            </div>
+          </button>
+
+          <button class="style-card" data-mode="expand">
+            <span class="badge">Minimal</span>
+            <div class="num">3</div>
+            <h3>Expanding Capsule</h3>
+            <p>Inactive tabs clean icon rehte hain; active tab gradient pill mein expand hokar label reveal karta hai.</p>
+            <div class="chips">
+              <span class="chip">Fluid Width</span>
+              <span class="chip">Spacious</span>
+            </div>
+          </button>
+
+          <button class="style-card" data-mode="wave">
+            <span class="badge">Playful</span>
+            <div class="num">4</div>
+            <h3>Floating Orb Lift</h3>
+            <p>Circular gradient bubble smoothly active tab ke niche slide karke icon ko upar lift karta hai.</p>
+            <div class="chips">
+              <span class="chip">3D Depth</span>
+              <span class="chip">Eye-Catching</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="toolbar">
+          <div class="speed-group">
+            <span>Speed:</span>
+            <button class="speed-btn active" data-speed="360">1× Normal</button>
+            <button class="speed-btn" data-speed="720">0.5× Slow</button>
+            <button class="speed-btn" data-speed="1100">0.33× Ultra</button>
+          </div>
+          <button class="demo-btn" id="autoDemoBtn">▶ Auto Tour Tabs</button>
+        </div>
+
+        <div class="info-box" id="infoBox"></div>
+      </section>
+
+      <!-- Right Phone Preview -->
+      <aside class="phone-col">
+        <div class="phone">
+          <div class="viewport mode-pill" id="viewport">
+            <div class="island"></div>
+            <div class="status">
+              <span>9:41</span>
+              <span>5G · 100%</span>
+            </div>
+
+            <div class="screen-header">
+              <div class="screen-role" id="roleLabel">PARTNER APP</div>
+              <div class="screen-title" id="screenTitle">Dashboard</div>
+            </div>
+
+            <div class="screen-content" id="screenContent"></div>
+
+            <div class="nav-host">
+              <div class="nav-bar" id="navBar">
+                <div class="liquid-pill" id="liquidPill"></div>
+                <div class="glow-indicator" id="glowIndicator"></div>
+                <div class="wave-orb" id="waveOrb"></div>
+              </div>
+            </div>
+            <div class="home-bar"></div>
+          </div>
+        </div>
+        <div class="caption">
+          Click any tab to test · Keys <strong>1–4</strong> switch style
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const icons = {
+      home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg>`,
+      leads: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17.5 14c2.4 0 4 1.8 4 4.5"/></svg>`,
+      props: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-4h4v4"/></svg>`,
+      tasks: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 9.5h7M8.5 14h4.5"/><path d="M15.5 14.5l1.2 1.2 2.3-2.5"/></svg>`,
+      profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"/></svg>`,
+      explore: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14 14 7.8 16.2 10 10 16.2 7.8"/></svg>`,
+      ai: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.5l-1.9-5.4L5 10.2l5.1-1.9L12 3z"/><path d="M19 17l.7 2 .3.3 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z"/></svg>`,
+      saved: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/></svg>`,
+      insights: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`
+    };
+
+    const roles = {
+      partner: {
+        label: 'PARTNER APP',
+        items: [
+          { id: 'home', label: 'Home', title: 'Partner Home', stats: [['24', 'Active Leads'], ['18', 'Listings'], ['900', 'Credits']], cards: [['Trending Plot · Ambala', '₹98.45 L · 12 inquiries today'], ['Site Visit Confirmed', 'Sector 150 · 4:30 PM'], ['Credit Wallet', '900 credits available']] },
+          { id: 'leads', label: 'Leads', title: 'Buyer Leads', stats: [['8', 'New'], ['16', 'Unlocked'], ['4', 'Visits']], cards: [['Rohan Verma · Unlocked', '₹10,000 / Gaj · Plot'], ['Last Note Updated', 'Buyer asked call on Friday'], ['Refund Claims', '1 Approved · +100 credits']] },
+          { id: 'props', label: 'Properties', title: 'My Listings', stats: [['14', 'Live'], ['3', 'In Review'], ['1', 'Draft']], cards: [['Emerald Heights 3 BHK', 'Live · 184 views this week'], ['Palm Courtyard Villa', 'Boosted · 42 inquiries'], ['Add New Property', 'Upload photos & floor plan']] },
+          { id: 'tasks', label: 'Tasks', title: 'Visits & Tasks', stats: [['3', 'Today'], ['5', 'Upcoming'], ['19', 'Done']], cards: [['Site Visit · 2:00 PM', 'Amit Sharma · Sector 14'], ['Follow-up Call', 'Priya Singh · 3 BHK flat'], ['Verify Documents', 'Pending owner KYC']] },
+          { id: 'profile', label: 'Profile', title: 'Partner Profile', stats: [['4.9★', 'Rating'], ['38', 'Deals'], ['Top', 'Tier']], cards: [['Digital Business Card', 'Share on WhatsApp'], ['Team & Sub-Agents', 'Manage lead allocations'], ['Credit Guidelines', 'Unlock & refund rules']] }
+        ]
+      },
+      buyer: {
+        label: 'BUYER APP',
+        items: [
+          { id: 'home', label: 'Home', title: 'DigiNiwas Home', stats: [['128', 'Trending'], ['42', 'New Today'], ['100%', 'Verified']], cards: [['Trending Properties', 'Zero brokerage verified homes'], ['Emerald Heights · 3 BHK', '₹1.85 Cr · Sector 150'], ['New Listing Alert', 'Palm Courtyard Villa']] },
+          { id: 'explore', label: 'Explore', title: 'Explore Map', stats: [['64', 'Nearby'], ['12', 'Plots'], ['28', 'Flats']], cards: [['Interactive Map View', 'Filter by budget & area'], ['Sector 150 Hotspots', '18 ready-to-move projects'], ['Compare Properties', 'Side-by-side ROI check']] },
+          { id: 'ai', label: 'Niwas AI', isAi: true, title: 'Niwas AI Assistant', stats: [['AI', 'Smart'], ['24×7', 'Instant'], ['Free', 'Guide']], cards: [['Ask Niwas AI', '“Best 3 BHK under ₹1.5 Cr?”'], ['Property Snapshots', 'Price trends & nearby schools'], ['Smart Recommendations', 'Curated to your visits']] },
+          { id: 'saved', label: 'Saved', title: 'Saved Properties', stats: [['7', 'Saved'], ['2', 'Visits'], ['3', 'Inquiries']], cards: [['Aqua Vista 2 BHK', '₹92 L · Saved 2 days ago'], ['Skyline Duplex', 'Price dropped by ₹5 L'], ['Scheduled Visits', '2 upcoming tours']] },
+          { id: 'profile', label: 'Profile', title: 'Buyer Profile', stats: [['3', 'Inquiries'], ['2', 'Visits'], ['12', 'Viewed']], cards: [['My Inquiries', 'Track partner responses'], ['Recently Viewed', 'Continue where you left'], ['Notifications', 'Alerts & price drops']] }
+        ]
+      },
+      seller: {
+        label: 'SELLER APP',
+        items: [
+          { id: 'home', label: 'Home', title: 'Seller Home', stats: [['6', 'Listings'], ['410', 'Views'], ['14', 'Leads']], cards: [['Property Live!', '184 views in last 7 days'], ['Assigned Partner', 'Rohan Kapoor · Verified'], ['Boost Visibility', 'Reach 3× more buyers']] },
+          { id: 'props', label: 'Properties', title: 'My Properties', stats: [['4', 'Live'], ['1', 'Review'], ['1', 'Draft']], cards: [['GHJ Plot · Ambala', '₹98.45 L · Live'], ['Corner Villa 4 BHK', 'In Review · ETA 24h'], ['Add Property', 'List free in 2 minutes']] },
+          { id: 'insights', label: 'Insights', title: 'Listing Insights', stats: [['+28%', 'Views'], ['14', 'Leads'], ['5', 'Visits']], cards: [['Weekly Performance', 'Peak views: 6 PM – 9 PM'], ['Top Keyword', '“3 BHK ready to move”'], ['Conversion Funnel', '410 views → 5 site visits']] },
+          { id: 'profile', label: 'Profile', title: 'Seller Profile', stats: [['VIP', 'Owner'], ['4', 'Active'], ['98%', 'Score']], cards: [['My Partner', 'Chat & track follow-ups'], ['Notifications', 'New visit & offer alerts'], ['Account Settings', 'Password & privacy']] }
+        ]
+      }
+    };
+
+    const modeMeta = {
+      pill: {
+        title: '1. Sliding Liquid Pill',
+        flutter: 'Stack + AnimatedPositioned pill + TweenAnimationBuilder icon scale',
+        desc: 'Ek hi reusable widget Partner, Buyer aur Seller teeno mein drop-in ho jayega. Soft glass + buttery spring glide + zero clutter.'
+      },
+      glow: {
+        title: '2. Navy Glass + Top Glow Bar',
+        flutter: 'Dark navy dock (#062B49) + AnimatedPositioned top turquoise bar + RadialGradient',
+        desc: 'Premium dark floating bar jo light pages pe crisp contrast deta hai aur DigiNiwas brand color ko highlight karta hai.'
+      },
+      expand: {
+        title: '3. Expanding Capsule',
+        flutter: 'Row + AnimatedFlex / AnimatedContainer + AnimatedSize label reveal',
+        desc: 'Uber/Airbnb style minimal look — inactive icons clean space dete hain aur selected tab smooth gradient pill ban jaata hai.'
+      },
+      wave: {
+        title: '4. Floating Orb Lift',
+        flutter: 'Stack + AnimatedPositioned circle orb + AnimatedSlide icon lift',
+        desc: 'Playful 3D elevated bubble jo active icon ko smoothly dock ke upar lift karta hai — mobile app ko standout feel deta hai.'
+      }
+    };
+
+    let currentRole = 'partner';
+    let currentMode = 'pill';
+    let activeIdx = 0;
+    let speedMs = 360;
+    let demoTimer = null;
+
+    const viewport = document.getElementById('viewport');
+    const navBar = document.getElementById('navBar');
+    const liquidPill = document.getElementById('liquidPill');
+    const glowIndicator = document.getElementById('glowIndicator');
+    const waveOrb = document.getElementById('waveOrb');
+    const roleLabel = document.getElementById('roleLabel');
+    const screenTitle = document.getElementById('screenTitle');
+    const screenContent = document.getElementById('screenContent');
+    const infoBox = document.getElementById('infoBox');
+
+    function renderInfo() {
+      const m = modeMeta[currentMode];
+      infoBox.innerHTML = `
+        <strong>${m.title}</strong> · <span class="code">${speedMs}ms</span><br>
+        Flutter implementation: <span class="code">${m.flutter}</span><br>
+        <span style="display:inline-block;margin-top:4px">${m.desc}</span>
+      `;
+    }
+
+    function renderScreen(idx, animate = true) {
+      const role = roles[currentRole];
+      const item = role.items[idx];
+      roleLabel.textContent = role.label;
+
+      const update = () => {
+        screenTitle.textContent = item.title;
+        screenContent.innerHTML = `
+          <div class="stat-row">
+            ${item.stats.map(s => `<div class="stat"><div class="stat-v">${s[0]}</div><div class="stat-l">${s[1]}</div></div>`).join('')}
+          </div>
+          ${item.cards.map(c => `
+            <div class="mock-card">
+              <div class="mock-icon">${icons[item.id]}</div>
+              <div>
+                <div class="mock-title">${c[0]}</div>
+                <div class="mock-sub">${c[1]}</div>
+              </div>
+            </div>
+          `).join('')}
+        `;
+      };
+
+      if (!animate) { update(); return; }
+      screenContent.classList.add('switching');
+      setTimeout(() => {
+        update();
+        screenContent.classList.remove('switching');
+      }, Math.min(130, speedMs * 0.35));
+    }
+
+    function updateIndicators() {
+      const btns = Array.from(navBar.querySelectorAll('.nav-item'));
+      const activeBtn = btns[activeIdx];
+      if (!activeBtn) return;
+
+      const barRect = navBar.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      const offsetX = btnRect.left - barRect.left;
+
+      // Pill & glow use inner left padding offset (6px)
+      liquidPill.style.width = `${btnRect.width}px`;
+      liquidPill.style.transform = `translateX(${offsetX - 6}px)`;
+
+      glowIndicator.style.width = `${btnRect.width}px`;
+      glowIndicator.style.transform = `translateX(${offsetX - 6}px)`;
+
+      const orbCenterX = offsetX + btnRect.width / 2 - 25 - 6;
+      waveOrb.style.transform = `translateX(${orbCenterX}px)`;
+    }
+
+    function renderNav() {
+      navBar.querySelectorAll('.nav-item').forEach(el => el.remove());
+      const items = roles[currentRole].items;
+      items.forEach((item, idx) => {
+        const btn = document.createElement('button');
+        btn.className = `nav-item${idx === activeIdx ? ' active' : ''}${item.isAi ? ' ai-slot' : ''}`;
+        btn.innerHTML = `${icons[item.id]}${item.isAi ? '<i class="ai-dot"></i>' : ''}<span>${item.label}</span>`;
+        btn.addEventListener('click', () => selectTab(idx));
+        navBar.appendChild(btn);
+      });
+      requestAnimationFrame(() => requestAnimationFrame(updateIndicators));
+    }
+
+    function selectTab(idx) {
+      const changed = idx !== activeIdx;
+      activeIdx = idx;
+      navBar.querySelectorAll('.nav-item').forEach((b, i) => {
+        b.classList.toggle('active', i === idx);
+      });
+      // Re-measure smoothly (especially important for expanding capsule)
+      requestAnimationFrame(updateIndicators);
+      setTimeout(updateIndicators, 80);
+      setTimeout(updateIndicators, speedMs + 20);
+      if (changed) renderScreen(idx, true);
+    }
+
+    // Role buttons
+    document.querySelectorAll('.role-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRole = btn.dataset.role;
+        activeIdx = 0;
+        renderNav();
+        renderScreen(0, false);
+      });
+    });
+
+    // Style cards
+    document.querySelectorAll('.style-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.style-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        currentMode = card.dataset.mode;
+        viewport.className = `viewport mode-${currentMode}`;
+        renderInfo();
+        requestAnimationFrame(updateIndicators);
+        setTimeout(updateIndicators, speedMs + 20);
+      });
+    });
+
+    // Speed buttons
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        speedMs = Number(btn.dataset.speed);
+        document.documentElement.style.setProperty('--dur', `${speedMs}ms`);
+        renderInfo();
+      });
+    });
+
+    // Auto Tour
+    const autoDemoBtn = document.getElementById('autoDemoBtn');
+    autoDemoBtn.addEventListener('click', () => {
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+        autoDemoBtn.textContent = '▶ Auto Tour Tabs';
+        return;
+      }
+      autoDemoBtn.textContent = '■ Stop Tour';
+      demoTimer = setInterval(() => {
+        const len = roles[currentRole].items.length;
+        selectTab((activeIdx + 1) % len);
+      }, Math.max(850, speedMs + 500));
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      const map = { '1': 'pill', '2': 'glow', '3': 'expand', '4': 'wave' };
+      if (map[e.key]) {
+        document.querySelector(`.style-card[data-mode="${map[e.key]}"]`)?.click();
+      }
+    });
+
+    window.addEventListener('resize', updateIndicators);
+
+    // Init
+    renderInfo();
+    renderNav();
+    renderScreen(0, false);
+  </script>
+</body>
+</html>

@@ -56,6 +56,11 @@ class ApiService {
               error.stackTrace,
             );
           }
+          if (statusCode == 401 &&
+              error.requestOptions.extra['skipAuth'] != true &&
+              !isSilentStatus) {
+            onUnauthorized?.call();
+          }
           return handler.next(error);
         },
       ),

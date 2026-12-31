@@ -392,25 +392,29 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
     // Already have a fix from the previous screen (register/send-otp).
     if (_authController.state.value.location != null) {
-      print('🟢 location already captured earlier, skipping prompt.');
+      if (kDebugMode) {
+        debugPrint('🟢 location already captured earlier, skipping prompt.');
+      }
       return true;
     }
 
     while (mounted) {
-      print('🟢 attempting to capture location...');
+      if (kDebugMode) debugPrint('🟢 attempting to capture location...');
       final result = await notifier.captureLocation();
       if (result != null) {
-        print('🟢 location captured -> $result');
+        if (kDebugMode) debugPrint('🟢 location captured -> $result');
         return true;
       }
 
       final error = _authController.state.value.locationError ??
           'Could not fetch your location.';
-      print('🔴 location capture failed -> $error');
+      if (kDebugMode) debugPrint('🔴 location capture failed -> $error');
       if (!mounted) return false;
 
       final action = await _showLocationRequiredDialog(error);
-      print('🟢 user picked $action on location dialog.');
+      if (kDebugMode) {
+        debugPrint('🟢 user picked $action on location dialog.');
+      }
       switch (action) {
         case _LocationDialogAction.openLocationSettings:
           await Geolocator.openLocationSettings();

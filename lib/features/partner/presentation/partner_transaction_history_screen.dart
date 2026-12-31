@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/utils/app_layout.dart';
+import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_pill_search_bar.dart';
 import '../controllers/partner_home_controller.dart';
 import 'partner_bottom_sheets.dart';
@@ -82,9 +83,7 @@ class _PartnerTransactionHistoryScreenState
               Expanded(
                 child: Obx(() {
                   if (c.creditsLoading.value && c.creditHistory.isEmpty) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: Color(0xFF0A5C4A)),
-                    );
+                    return AppSkeleton.list(count: 6);
                   }
 
                   final list = _getFilteredTransactions(c.creditHistory);

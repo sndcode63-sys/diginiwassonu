@@ -594,8 +594,8 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     _autoSlideTimer?.cancel();
     _autoSlideTimer = null;
     Navigator.of(context)
-        .push(MaterialPageRoute(
-      builder: (_) => _FullScreenZoomGallery(
+        .push(AppPageTransitions.mediaRoute(
+      _FullScreenZoomGallery(
           imageUrls: imageUrls, initialIndex: initialIndex),
     ))
         .then((_) {
@@ -1430,8 +1430,8 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   }
 
   void _openAllSimilar() {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => _SimilarPropertiesScreen(
+    Navigator.of(context).push(AppPageTransitions.smoothRoute(
+      _SimilarPropertiesScreen(
         items: controller.similarProperties.toList(),
         formatPrice: formatPrice,
         pricePerSqft: extractPricePerSqft,
@@ -6138,8 +6138,8 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => VisitDetailsScreen(visit: v),
+          AppPageTransitions.smoothRoute(
+            VisitDetailsScreen(visit: v),
           ),
         );
       },
@@ -6239,8 +6239,8 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (context) => VisitDetailsScreen(visit: v),
+                          AppPageTransitions.smoothRoute(
+                            VisitDetailsScreen(visit: v),
                           ),
                         );
                       },
@@ -6329,8 +6329,8 @@ class _ScheduledVisitsScreenState extends State<ScheduledVisitsScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => VisitDetailsScreen(visit: v),
+          AppPageTransitions.smoothRoute(
+            VisitDetailsScreen(visit: v),
           ),
         );
       },
@@ -7878,8 +7878,8 @@ class _InlinePropertyVideoPlayerState
   void _openFullscreen() {
     if (_videoController == null || !_isInitialized) return;
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => _FullScreenVideoPlayerPage(
+      AppPageTransitions.mediaRoute(
+        _FullScreenVideoPlayerPage(
           controller: _videoController!,
           videoUrl: widget.videoUrl,
         ),

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:diginiwas/core/network/api_service.dart';
+import 'package:diginiwas/core/utils/shimmer.dart';
 import 'package:diginiwas/core/widgets/app_toast.dart';
 import 'package:diginiwas/core/widgets/app_image.dart';
 import 'package:diginiwas/features/partner/controllers/partner_home_controller.dart';
@@ -136,7 +137,7 @@ class BoostPropertyScreen extends StatefulWidget {
   const BoostPropertyScreen({
     super.key,
     this.property,
-    this.initialTabIndex = 0,
+    this.initialTabIndex = 3,
   });
 
   @override
@@ -1978,7 +1979,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
     return Obx(() {
       final list = _controller.incomingSellerRequests;
       if (_controller.sellerRequestsLoading.value && list.isEmpty) {
-        return const Center(child: CircularProgressIndicator(color: _teal));
+        return AppSkeleton.propertyList(count: 3, cardHeight: 110.h);
       }
       if (list.isEmpty) {
         return RefreshIndicator(
@@ -2538,10 +2539,18 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
   // ===========================================================================
   Widget _buildMyCampaignsTab() {
     return Obx(() {
-      final list =
-          _controller.myPromotions.where((p) => !p.isExpired).toList();
+      final list = _controller.myPromotions.toList()
+        ..sort((a, b) {
+          int rank(PartnerPromotionItem p) {
+            if (p.isActive) return 0;
+            if (!p.isExpired && !p.isRejected) return 1; // pending
+            if (p.isExpired) return 2;
+            return 3; // rejected
+          }
+          return rank(a).compareTo(rank(b));
+        });
       if (_controller.myPromotionsLoading.value && list.isEmpty) {
-        return const Center(child: CircularProgressIndicator(color: _teal));
+        return AppSkeleton.propertyList(count: 3, cardHeight: 125.h);
       }
       if (list.isEmpty) {
         return Center(
@@ -2553,7 +2562,7 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                 Icon(Icons.campaign_outlined,
                     size: 48.sp, color: const Color(0xFF8493A3)),
                 SizedBox(height: 12.h),
-                Text('No Active Campaigns',
+                Text('No Campaigns Yet',
                     style: GoogleFonts.poppins(
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
@@ -2808,6 +2817,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                           ? const Color(0xFFECFDF5)
                           : item.isRejected
                           ? const Color(0xFFFEF2F2)
+                          : item.isExpired
+                          ? const Color(0xFFF1F5F9)
                           : const Color(0xFFFFFBEB),
                       borderRadius: BorderRadius.circular(8.r),
                       border: Border.all(
@@ -2815,6 +2826,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                             ? const Color(0xFFA7F3D0)
                             : item.isRejected
                             ? const Color(0xFFFECACA)
+                            : item.isExpired
+                            ? const Color(0xFFCBD5E1)
                             : const Color(0xFFFDE68A),
                         width: 0.8,
                       ),
@@ -2826,12 +2839,16 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                               ? Icons.timer_outlined
                               : item.isRejected
                               ? Icons.cancel_outlined
+                              : item.isExpired
+                              ? Icons.history_rounded
                               : Icons.hourglass_top_rounded,
                           size: 14.sp,
                           color: item.isActive
                               ? const Color(0xFF047857)
                               : item.isRejected
                               ? const Color(0xFFB91C1C)
+                              : item.isExpired
+                              ? const Color(0xFF475569)
                               : const Color(0xFFB45309),
                         ),
                         SizedBox(width: 6.w),
@@ -2843,6 +2860,10 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                                 ? (item.rejectionReason.isNotEmpty
                                 ? 'Rejected: ${item.rejectionReason} (Credits Refunded)'
                                 : 'Campaign Rejected • Credits Refunded')
+                                : item.isExpired
+                                ? (expiry != null
+                                ? 'Expired on ${DateFormat('d MMM yyyy').format(expiry)}'
+                                : 'Campaign Expired')
                                 : 'Status: ${item.remainingTimeLabel}',
                             softWrap: true,
                             style: GoogleFonts.poppins(
@@ -2852,6 +2873,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                                   ? const Color(0xFF047857)
                                   : item.isRejected
                                   ? const Color(0xFFB91C1C)
+                                  : item.isExpired
+                                  ? const Color(0xFF475569)
                                   : const Color(0xFFB45309),
                             ),
                           ),
@@ -2859,6 +2882,32 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                       ],
                     ),
                   ),
+                  if (item.isExpired) ...[
+                    SizedBox(height: 10.h),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _tabController.animateTo(1),
+                        icon: Icon(Icons.refresh_rounded, size: 16.sp),
+                        label: Text(
+                          'Renew Profile Boost',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.sp,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _teal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: EdgeInsets.symmetric(vertical: 10.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -3162,6 +3211,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                         ? const Color(0xFFECFDF5)
                         : item.isRejected
                         ? const Color(0xFFFEF2F2)
+                        : item.isExpired
+                        ? const Color(0xFFF1F5F9)
                         : const Color(0xFFFFFBEB),
                     borderRadius: BorderRadius.circular(8.r),
                     border: Border.all(
@@ -3169,6 +3220,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                           ? const Color(0xFFA7F3D0)
                           : item.isRejected
                           ? const Color(0xFFFECACA)
+                          : item.isExpired
+                          ? const Color(0xFFCBD5E1)
                           : const Color(0xFFFDE68A),
                       width: 0.8,
                     ),
@@ -3180,12 +3233,16 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                             ? Icons.timer_outlined
                             : item.isRejected
                             ? Icons.cancel_outlined
+                            : item.isExpired
+                            ? Icons.history_rounded
                             : Icons.hourglass_top_rounded,
                         size: 14.sp,
                         color: item.isActive
                             ? const Color(0xFF047857)
                             : item.isRejected
                             ? const Color(0xFFB91C1C)
+                            : item.isExpired
+                            ? const Color(0xFF475569)
                             : const Color(0xFFB45309),
                       ),
                       SizedBox(width: 6.w),
@@ -3197,6 +3254,10 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                               ? (item.rejectionReason.isNotEmpty
                               ? 'Rejected: ${item.rejectionReason} (Credits Refunded)'
                               : 'Campaign Rejected • Credits Refunded')
+                              : item.isExpired
+                              ? (expiry != null
+                              ? 'Expired on ${DateFormat('d MMM yyyy').format(expiry)}'
+                              : 'Campaign Expired')
                               : 'Status: ${item.remainingTimeLabel}',
                           softWrap: true,
                           style: GoogleFonts.poppins(
@@ -3206,6 +3267,8 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                                 ? const Color(0xFF047857)
                                 : item.isRejected
                                 ? const Color(0xFFB91C1C)
+                                : item.isExpired
+                                ? const Color(0xFF475569)
                                 : const Color(0xFFB45309),
                           ),
                         ),
@@ -3213,6 +3276,37 @@ class _BoostPropertyScreenState extends State<BoostPropertyScreen>
                     ],
                   ),
                 ),
+                if (item.isExpired) ...[
+                  SizedBox(height: 10.h),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        if (matchedProp != null) {
+                          setState(() => _selectedProperty = matchedProp);
+                        }
+                        _tabController.animateTo(0);
+                      },
+                      icon: Icon(Icons.refresh_rounded, size: 16.sp),
+                      label: Text(
+                        'Renew Boost',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _teal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: EdgeInsets.symmetric(vertical: 10.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

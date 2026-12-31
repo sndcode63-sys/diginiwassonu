@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../models/notification_property_model.dart';
+import '../routes/app_transitions.dart';
 import 'app_image.dart';
 import 'notification_property_gallery.dart';
 
@@ -20,6 +21,8 @@ class NotificationPropertyCard extends StatelessWidget {
   final Color titleColor;
   final Color mutedColor;
   final VoidCallback? onViewProperty;
+  final String viewLabel;
+  final bool alwaysShowAction;
 
   const NotificationPropertyCard({
     super.key,
@@ -30,12 +33,14 @@ class NotificationPropertyCard extends StatelessWidget {
     this.titleColor = const Color(0xFF0F172A),
     this.mutedColor = const Color(0xFF64748B),
     this.onViewProperty,
+    this.viewLabel = 'View Property',
+    this.alwaysShowAction = false,
   });
 
   void _openGallery(BuildContext context, int index) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => NotificationPropertyGalleryScreen(
+      AppPageTransitions.mediaRoute(
+        NotificationPropertyGalleryScreen(
           property: property,
           initialIndex: index,
         ),
@@ -276,7 +281,8 @@ class NotificationPropertyCard extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ] else if (onViewProperty != null && property.propertyMongoId.isNotEmpty) ...[
+            ] else if (onViewProperty != null &&
+                (alwaysShowAction || property.propertyMongoId.isNotEmpty)) ...[
               SizedBox(height: 8.h),
               Align(
                 alignment: Alignment.centerRight,
@@ -286,7 +292,7 @@ class NotificationPropertyCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'View Property',
+                        viewLabel,
                         style: TextStyle(
                           fontSize: 11.sp,
                           fontWeight: FontWeight.w700,

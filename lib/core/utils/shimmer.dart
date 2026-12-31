@@ -11,8 +11,8 @@ class ShimmerWidget extends StatefulWidget {
   const ShimmerWidget({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 1300),
-    this.baseColor = const Color(0xFFEAF2EF),
+    this.duration = const Duration(milliseconds: 1550),
+    this.baseColor = const Color(0xFFE7EFEC),
     this.highlightColor = const Color(0xFFFFFFFF),
   });
 
@@ -55,19 +55,20 @@ class _ShimmerWidgetState extends State<ShimmerWidget>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, child) {
+          final double eased = Curves.easeInOutSine.transform(_controller.value);
+          final double slide = eased * 2 - 1; // -1 to 1
           return ShaderMask(
             blendMode: BlendMode.srcATop,
             shaderCallback: (bounds) {
-              final double slide = _controller.value * 2 - 1; // -1 to 1
               return LinearGradient(
-                begin: Alignment(-1.6 + slide * 2.2, -0.2),
-                end: Alignment(1.6 + slide * 2.2, 0.2),
+                begin: Alignment(-1.7 + slide * 2.1, -0.18),
+                end: Alignment(1.7 + slide * 2.1, 0.18),
                 colors: [
                   widget.baseColor,
                   widget.highlightColor,
                   widget.baseColor,
                 ],
-                stops: const [0.35, 0.50, 0.65],
+                stops: const [0.22, 0.50, 0.78],
               ).createShader(bounds);
             },
             child: child,
@@ -869,6 +870,8 @@ class AppSkeleton {
   AppSkeleton._();
 
   /// Reusable list row skeleton: Icon / Avatar + Title + Subtitle + Action Pill
+  /// (Uses lightweight [ShimmerBox] so wrapping in a single [ShimmerGroup] runs
+  /// ONE synchronized GPU shader wave across all rows.)
   static Widget row({
     double? height,
     double borderRadius = 18,
@@ -884,67 +887,106 @@ class AppSkeleton {
       ),
       child: Row(
         children: [
-          ShimmerWidget.box(width: 44.r, height: 44.r, borderRadius: 14.r),
+          ShimmerBox(width: 44.r, height: 44.r, borderRadius: 14.r),
           SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                ShimmerWidget.box(width: 130.w, height: 14.h, borderRadius: 4.r),
+                ShimmerBox(width: 130.w, height: 14.h, borderRadius: 5.r),
                 SizedBox(height: 6.h),
-                ShimmerWidget.box(width: 180.w, height: 11.h, borderRadius: 4.r),
+                ShimmerBox(width: 180.w, height: 11.h, borderRadius: 5.r),
               ],
             ),
           ),
           SizedBox(width: 10.w),
-          ShimmerWidget.box(width: 50.w, height: 22.h, borderRadius: 11.r),
+          ShimmerBox(width: 54.w, height: 22.h, borderRadius: 11.r),
         ],
+      ),
+    );
+  }
+
+  /// Synchronized scrollable list skeleton using a single shared shimmer wave.
+  static Widget list({
+    int count = 5,
+    EdgeInsetsGeometry? padding,
+    double borderRadius = 18,
+  }) {
+    return ListView.builder(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: padding ?? EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 24.h),
+      itemCount: count,
+      itemBuilder: (_, __) => ShimmerGroup(
+        child: row(borderRadius: borderRadius),
+      ),
+    );
+  }
+
+  /// Synchronized property / campaign card list skeleton.
+  static Widget propertyList({
+    int count = 3,
+    double? cardHeight,
+    EdgeInsetsGeometry? padding,
+  }) {
+    return ListView.builder(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: padding ?? EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 24.h),
+      itemCount: count,
+      itemBuilder: (_, __) => ShimmerGroup(
+        child: propertyCard(
+          height: cardHeight ?? 140.h,
+          margin: EdgeInsets.only(bottom: 14.h),
+        ),
       ),
     );
   }
 
   /// 4-column quick actions grid skeleton
   static Widget grid4({EdgeInsetsGeometry? padding}) {
-    return Padding(
-      padding: padding ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: List.generate(4, (_) {
-          return Expanded(
-            child: Container(
-              margin: EdgeInsets.symmetric(horizontal: 4.w),
-              padding: EdgeInsets.symmetric(vertical: 12.h),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: const Color(0xFFEAF2EF)),
+    return ShimmerGroup(
+      child: Padding(
+        padding: padding ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(4, (_) {
+            return Expanded(
+              child: Container(
+                margin: EdgeInsets.symmetric(horizontal: 4.w),
+                padding: EdgeInsets.symmetric(vertical: 12.h),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16.r),
+                  border: Border.all(color: const Color(0xFFEAF2EF)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ShimmerBox(width: 28.r, height: 28.r, borderRadius: 10.r),
+                    SizedBox(height: 8.h),
+                    ShimmerBox(width: 46.w, height: 10.h, borderRadius: 4.r),
+                  ],
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ShimmerWidget.box(width: 28.r, height: 28.r, borderRadius: 10.r),
-                  SizedBox(height: 8.h),
-                  ShimmerWidget.box(width: 46.w, height: 10.h, borderRadius: 3.r),
-                ],
-              ),
-            ),
-          );
-        }),
+            );
+          }),
+        ),
       ),
     );
   }
 
   /// 2-column metrics cards skeleton
   static Widget grid2({EdgeInsetsGeometry? padding}) {
-    return Padding(
-      padding: padding ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      child: Row(
-        children: [
-          Expanded(child: metricCard()),
-          SizedBox(width: 12.w),
-          Expanded(child: metricCard()),
-        ],
+    return ShimmerGroup(
+      child: Padding(
+        padding: padding ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        child: Row(
+          children: [
+            Expanded(child: metricCard()),
+            SizedBox(width: 12.w),
+            Expanded(child: metricCard()),
+          ],
+        ),
       ),
     );
   }
@@ -962,11 +1004,11 @@ class AppSkeleton {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          ShimmerWidget.box(width: 65.w, height: 11.h, borderRadius: 3.r),
+          ShimmerBox(width: 65.w, height: 11.h, borderRadius: 4.r),
           SizedBox(height: 8.h),
-          ShimmerWidget.box(width: 90.w, height: 22.h, borderRadius: 4.r),
+          ShimmerBox(width: 90.w, height: 22.h, borderRadius: 6.r),
           SizedBox(height: 6.h),
-          ShimmerWidget.box(width: 50.w, height: 12.h, borderRadius: 4.r),
+          ShimmerBox(width: 50.w, height: 12.h, borderRadius: 5.r),
         ],
       ),
     );
@@ -974,38 +1016,44 @@ class AppSkeleton {
 
   /// Full-width rounded promo / announcement banner skeleton
   static Widget banner({double? height, EdgeInsetsGeometry? margin}) {
-    return Container(
-      height: height ?? 120.h,
-      margin: margin ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22.r),
-        border: Border.all(color: const Color(0xFFEAF2EF)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ShimmerWidget.box(width: 80.w, height: 16.h, borderRadius: 6.r),
-                SizedBox(height: 10.h),
-                ShimmerWidget.box(width: 140.w, height: 20.h, borderRadius: 6.r),
-                SizedBox(height: 8.h),
-                ShimmerWidget.box(width: 90.w, height: 26.h, borderRadius: 12.r),
-              ],
+    return ShimmerGroup(
+      child: Container(
+        height: height ?? 120.h,
+        margin: margin ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        padding: EdgeInsets.all(16.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22.r),
+          border: Border.all(color: const Color(0xFFEAF2EF)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ShimmerBox(width: 80.w, height: 16.h, borderRadius: 6.r),
+                  SizedBox(height: 10.h),
+                  ShimmerBox(width: 140.w, height: 20.h, borderRadius: 6.r),
+                  SizedBox(height: 8.h),
+                  ShimmerBox(width: 90.w, height: 26.h, borderRadius: 12.r),
+                ],
+              ),
             ),
-          ),
-          ShimmerWidget.box(width: 60.r, height: 60.r, borderRadius: 18.r),
-        ],
+            ShimmerBox(width: 60.r, height: 60.r, borderRadius: 18.r),
+          ],
+        ),
       ),
     );
   }
 
-  /// Full property listing card skeleton
-  static Widget propertyCard({double? width, double? height, EdgeInsetsGeometry? margin}) {
+  /// Full property listing card skeleton (single shared wave via ShimmerGroup)
+  static Widget propertyCard({
+    double? width,
+    double? height,
+    EdgeInsetsGeometry? margin,
+  }) {
     return Container(
       width: width ?? double.infinity,
       margin: margin ?? EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
@@ -1015,8 +1063,8 @@ class AppSkeleton {
         border: Border.all(color: const Color(0xFFEAF2EF)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 10,
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
@@ -1025,7 +1073,7 @@ class AppSkeleton {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          ShimmerWidget.box(
+          ShimmerBox(
             width: double.infinity,
             height: height ?? 140.h,
             borderRadius: 20.r,
@@ -1038,20 +1086,20 @@ class AppSkeleton {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    ShimmerWidget.box(width: 140.w, height: 16.h, borderRadius: 4.r),
-                    ShimmerWidget.box(width: 70.w, height: 16.h, borderRadius: 4.r),
+                    ShimmerBox(width: 140.w, height: 16.h, borderRadius: 5.r),
+                    ShimmerBox(width: 70.w, height: 16.h, borderRadius: 5.r),
                   ],
                 ),
                 SizedBox(height: 8.h),
-                ShimmerWidget.box(width: 100.w, height: 12.h, borderRadius: 4.r),
+                ShimmerBox(width: 100.w, height: 12.h, borderRadius: 4.r),
                 SizedBox(height: 12.h),
                 Row(
                   children: [
-                    ShimmerWidget.box(width: 60.w, height: 20.h, borderRadius: 6.r),
+                    ShimmerBox(width: 60.w, height: 20.h, borderRadius: 7.r),
                     SizedBox(width: 8.w),
-                    ShimmerWidget.box(width: 60.w, height: 20.h, borderRadius: 6.r),
+                    ShimmerBox(width: 60.w, height: 20.h, borderRadius: 7.r),
                     const Spacer(),
-                    ShimmerWidget.box(width: 75.w, height: 26.h, borderRadius: 10.r),
+                    ShimmerBox(width: 75.w, height: 26.h, borderRadius: 10.r),
                   ],
                 ),
               ],

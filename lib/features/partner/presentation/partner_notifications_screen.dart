@@ -73,17 +73,64 @@ class _NotificationView {
   }
 
   String get category {
-    final raw0 = (asString(raw['type']) ?? asString(raw['category']) ?? '').toUpperCase();
-    if (raw0.contains('LEAD')) return 'Leads';
-    if (raw0.contains('VISIT')) return 'Visits';
-    if (raw0.contains('BOOST') || raw0.contains('PROMOTION')) return 'Boosts';
-    if (raw0.contains('CREDIT') || raw0.contains('WALLET') || raw0.contains('PAYMENT')) {
+    final nested = raw['data'] is Map ? raw['data'] as Map : const {};
+    final entity = (asString(raw['entityType']) ??
+            asString(nested['entityType']) ??
+            '')
+        .toLowerCase();
+    final raw0 = (asString(raw['type']) ??
+            asString(nested['type']) ??
+            asString(raw['category']) ??
+            '')
+        .toUpperCase();
+
+    if (entity == 'leadrefundrequest' ||
+        entity == 'refundrequest' ||
+        entity == 'credittransaction' ||
+        entity == 'creditpurchaseorder' ||
+        raw0.contains('CREDIT') ||
+        raw0.contains('WALLET') ||
+        raw0.contains('PAYMENT') ||
+        raw0.contains('REFUND')) {
       return 'Credits';
     }
-    if (raw0.contains('ASSIGN') || raw0.contains('TEAM') || raw0.contains('VERIF') || raw0.contains('PROPERTY') || raw0.contains('DOCUMENT')) {
+    if (entity == 'visit' || raw0.contains('VISIT')) return 'Visits';
+    if (entity == 'lead' || raw0.contains('LEAD')) return 'Leads';
+    if (entity == 'promotionrequest' ||
+        entity == 'sellerboostrequest' ||
+        raw0.contains('BOOST') ||
+        raw0.contains('PROMOTION')) {
+      return 'Boosts';
+    }
+    if (raw0.contains('ASSIGN') ||
+        raw0.contains('TEAM') ||
+        raw0.contains('VERIF') ||
+        raw0.contains('PROPERTY') ||
+        raw0.contains('DOCUMENT')) {
       return 'Assignments';
     }
     return asString(raw['category']) ?? 'General';
+  }
+
+  bool get routesToSection =>
+      category == 'Leads' ||
+      category == 'Visits' ||
+      category == 'Credits' ||
+      category == 'Boosts';
+
+  String get primaryActionLabel {
+    switch (category) {
+      case 'Leads':
+        return 'View Lead';
+      case 'Visits':
+        return 'View Visit';
+      case 'Credits':
+        return 'View Wallet';
+      case 'Boosts':
+        return 'View Boost';
+      default:
+        return actionLabel ?? 'View Property';
+    }
   }
 
   bool get isRead => raw['isRead'] == true || raw['read'] == true;
@@ -587,8 +634,13 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                       NotificationPropertyCard(
                         property: item.property!,
                         accentColor: const Color(0xFF0A5C4A),
-                        onViewProperty: () =>
-                            NotificationNavigation.openProperty(item.raw),
+                        viewLabel: item.routesToSection
+                            ? item.primaryActionLabel
+                            : 'View Property',
+                        alwaysShowAction: item.routesToSection,
+                        onViewProperty: () => item.routesToSection
+                            ? handleNotificationTap(item)
+                            : NotificationNavigation.openProperty(item.raw),
                       ),
                     ],
                     SizedBox(height: 8.h),
@@ -602,9 +654,44 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (canExpand && item.routesToSection) ...[
+                              GestureDetector(
+                                onTap: () => handleNotificationTap(item),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 8.w,
+                                    vertical: 3.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE6F4F0),
+                                    borderRadius: BorderRadius.circular(20.r),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        item.primaryActionLabel,
+                                        style: TextStyle(
+                                          fontSize: 10.5.sp,
+                                          fontWeight: FontWeight.w700,
+                                          color: const Color(0xFF0A5C4A),
+                                        ),
+                                      ),
+                                      SizedBox(width: 2.w),
+                                      Icon(
+                                        Icons.arrow_forward_ios_rounded,
+                                        size: 8.5.sp,
+                                        color: const Color(0xFF0A5C4A),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: 8.w),
+                            ],
                             if (canExpand) ...[
                               Text(
-                                isExpanded ? 'Show less' : 'View details',
+                                isExpanded ? 'Show less' : 'Details',
                                 style: TextStyle(
                                   fontSize: 11.sp,
                                   fontWeight: FontWeight.w600,
@@ -620,6 +707,7 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                                 color: const Color(0xFF0A5C4A),
                               ),
                             ] else if (item.actionLabel != null ||
+                                item.routesToSection ||
                                 item.targetTab != null ||
                                 item.targetRoute != null ||
                                 !item.isRead)
@@ -628,7 +716,9 @@ class _PartnerNotificationsScreenState extends State<PartnerNotificationsScreen>
                                 child: Row(
                                   children: [
                                     Text(
-                                      item.actionLabel ?? 'View',
+                                      item.routesToSection
+                                          ? item.primaryActionLabel
+                                          : (item.actionLabel ?? 'View'),
                                       style: TextStyle(
                                         fontSize: 11.sp,
                                         fontWeight: FontWeight.bold,

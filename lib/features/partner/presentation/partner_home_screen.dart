@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/routes/app_transitions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/app_image.dart';
@@ -72,15 +73,32 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   void initState() {
     super.initState();
     c = ensurePartnerHomeController();
+    final argTab = (Get.arguments is Map && Get.arguments['initialTab'] is int)
+        ? Get.arguments['initialTab'] as int
+        : null;
+    final pendingTab = c.requestedTab.value ?? argTab;
+    if (pendingTab != null && pendingTab >= 0 && pendingTab <= 4) {
+      _currentIndex = pendingTab;
+      _visitedTabs.add(pendingTab);
+      c.requestedTab.value = null;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         c.loadCmsServices();
+        if (pendingTab != null && pendingTab >= 0 && pendingTab <= 4) {
+          c.loadTabOnDemand(pendingTab);
+        }
       }
     });
     _startBannerAutoSlide();
     _tabWorker = ever(c.requestedTab, (int? index) {
       if (index == null || !mounted) return;
-      setState(() => _currentIndex = index);
+      if (index >= 0 && index <= 4) {
+        setState(() {
+          _currentIndex = index;
+          _visitedTabs.add(index);
+        });
+      }
       c.requestedTab.value = null;
     });
   }
@@ -1015,8 +1033,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                         child: OutlinedButton(
                           onPressed: () => Navigator.push(
                             context,
-                            MaterialPageRoute(
-                              builder: (_) =>
+                            AppPageTransitions.smoothRoute(
                               const PartnerTransactionHistoryScreen(),
                             ),
                           ),

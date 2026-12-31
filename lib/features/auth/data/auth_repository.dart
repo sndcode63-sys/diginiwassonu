@@ -251,12 +251,6 @@ class AuthRepository {
         throw AuthException('Invalid or expired OTP. Please try again.');
       }
 
-      if (kDebugMode) {
-        debugPrint('\x1B[31m=== POSTMAN_ID_TOKEN ===\x1B[0m');
-        debugPrint('\x1B[31m$idToken\x1B[0m');
-        debugPrint('\x1B[31m========================\x1B[0m');
-      }
-
       final body = {
         'idToken': idToken,
         'role': AuthConfig.roleForApi(role),

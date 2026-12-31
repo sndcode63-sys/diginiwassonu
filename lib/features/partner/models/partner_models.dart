@@ -638,10 +638,10 @@ class PartnerLead {
     final rate = pricePerArea;
     final unit = pricePerAreaUnit.trim();
     if (rate == null || rate <= 0 || unit.isEmpty) return null;
-    final formattedRate = _formatInrNumber(rate);
+    final formattedRate = _formatInrWhole(rate.round());
     final isMonthly = priceUnit.toLowerCase().contains('month');
     if (isMonthly) {
-      return '₹$formattedRate / $unit per month ($priceUnit)';
+      return '₹$formattedRate / $unit per month';
     }
     return '₹$formattedRate / $unit';
   }
@@ -650,10 +650,13 @@ class PartnerLead {
   String get formattedTotalPrice {
     final amount = priceAmount;
     if (amount != null && amount > 0) {
-      final base = '₹${_formatInrNumber(amount)}';
-      if (priceUnit.trim().isNotEmpty &&
-          priceUnit.toLowerCase() != 'total price') {
-        return '$base (${priceUnit.trim()})';
+      final base = _formatCompactInr(amount);
+      final unit = priceUnit.trim();
+      if (unit.isNotEmpty && unit.toLowerCase() != 'total price') {
+        if (unit.toLowerCase().contains('month')) {
+          return '$base / mo';
+        }
+        return '$base ($unit)';
       }
       return base;
     }
@@ -695,23 +698,31 @@ class PartnerLead {
 
   static double? _asDouble(dynamic value) => _asNum(value)?.toDouble();
 
-  static String _formatInrNumber(num value) {
-    final isWhole = value == value.roundToDouble();
-    final intVal = value.round();
-    final str = isWhole ? intVal.abs().toString() : value.abs().toStringAsFixed(2);
-    final parts = str.split('.');
-    final whole = parts[0];
-    if (whole.length <= 3) {
-      return '${value < 0 ? '-' : ''}$str';
+  static String _formatCompactInr(num value) {
+    final abs = value.abs().toDouble();
+    final sign = value < 0 ? '-' : '';
+    String trim(double v) =>
+        v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    if (abs >= 10000000) {
+      return '${sign}₹${trim(abs / 10000000)} Cr';
     }
+    if (abs >= 100000) {
+      return '${sign}₹${trim(abs / 100000)} L';
+    }
+    return '${sign}₹${_formatInrWhole(value.round())}';
+  }
+
+  static String _formatInrWhole(int value) {
+    final whole = value.abs().toString();
+    final sign = value < 0 ? '-' : '';
+    if (whole.length <= 3) return '$sign$whole';
     final lastThree = whole.substring(whole.length - 3);
     final rest = whole.substring(0, whole.length - 3);
     final formattedRest = rest.replaceAllMapped(
       RegExp(r'(\d)(?=(\d{2})+(?!\d))'),
       (m) => '${m[1]},',
     );
-    final dec = parts.length > 1 ? '.${parts[1]}' : '';
-    return '${value < 0 ? '-' : ''}$formattedRest,$lastThree$dec';
+    return '$sign$formattedRest,$lastThree';
   }
 }
 

@@ -233,7 +233,7 @@ class AppPages {
       transitionDuration: AppPageTransitions.sheetDuration,
       page: () {
         PartnerProperty? prop;
-        int initialTabIndex = 0;
+        int initialTabIndex = 3;
         final args = Get.arguments;
         if (args is PartnerProperty) {
           prop = args;

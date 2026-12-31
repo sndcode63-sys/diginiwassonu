@@ -24,7 +24,6 @@ import 'my_partner.dart';
 import 'my_property_seller.dart';
 import 'seller_notifications_screen.dart';
 import 'seller_profile_screen.dart';
-import 'seller_view_listing.dart';
 
 enum _ListingStatus { live, draft, sold, review }
 

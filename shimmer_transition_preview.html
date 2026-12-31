@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DigiNiwas — Smooth Shimmer to Data Reveal Demos</title>
+  <style>
+    :root {
+      --navy: #062B49;
+      --green: #065F46;
+      --brand: #0A5C4A;
+      --teal: #13B99A;
+      --bg: #F4F7F6;
+      --border: #E2ECE8;
+      --muted: #64748B;
+      --speed: 1;
+      --smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(19, 185, 154, 0.11), transparent 38%),
+        radial-gradient(circle at 90% 85%, rgba(6, 43, 73, 0.08), transparent 40%),
+        #EDF2F0;
+      color: var(--navy);
+      min-height: 100vh;
+      padding: 24px 20px 44px;
+    }
+
+    .wrap { max-width: 1120px; margin: 0 auto; }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 42px; height: 42px; border-radius: 13px;
+      background: linear-gradient(135deg, var(--navy), var(--brand));
+      color: #fff; font-weight: 800; font-size: 16px;
+      display: grid; place-items: center;
+      box-shadow: 0 8px 20px rgba(6, 43, 73, 0.18);
+    }
+    .header h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
+    .header p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; justify-items: center; }
+      .left { width: 100%; }
+    }
+
+    .left { display: flex; flex-direction: column; gap: 15px; }
+
+    .label {
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.9px; color: var(--muted); margin-bottom: -6px;
+    }
+
+    .card-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 11px;
+    }
+    @media (max-width: 560px) { .card-grid { grid-template-columns: 1fr; } }
+
+    .mode-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 17px;
+      padding: 14px;
+      text-align: left;
+      cursor: pointer;
+      position: relative;
+      transition: transform 160ms var(--smooth), border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .mode-card:hover { transform: translateY(-2px); border-color: #B8D4C9; }
+    .mode-card.active {
+      border-color: var(--teal);
+      background: linear-gradient(180deg, rgba(19, 185, 154, 0.06), #fff);
+      box-shadow: 0 12px 26px rgba(19, 185, 154, 0.14);
+    }
+
+    .mode-card .num {
+      width: 24px; height: 24px; border-radius: 8px;
+      background: var(--bg); color: var(--navy);
+      font-size: 12px; font-weight: 800;
+      display: grid; place-items: center; margin-bottom: 9px;
+    }
+    .mode-card.active .num { background: var(--teal); color: #fff; }
+    .mode-card .tag {
+      position: absolute; top: 13px; right: 13px;
+      font-size: 9.5px; font-weight: 800; padding: 3px 8px;
+      border-radius: 999px; background: rgba(6, 43, 73, 0.06); color: var(--navy);
+    }
+    .mode-card.active .tag { background: rgba(19, 185, 154, 0.16); color: var(--green); }
+    .mode-card h3 { font-size: 14px; font-weight: 800; margin-bottom: 4px; }
+    .mode-card p { font-size: 11.8px; line-height: 1.45; color: var(--muted); }
+
+    /* Toolbar */
+    .toolbar {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px 15px;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: none; border-radius: 10px; padding: 9px 13px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      transition: transform 120ms ease, opacity 120ms ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--teal), var(--green));
+      color: #fff; box-shadow: 0 6px 14px rgba(19, 185, 154, 0.28);
+    }
+    .btn-secondary {
+      background: var(--bg); color: var(--navy);
+      border: 1px solid var(--border);
+    }
+    .btn-warn {
+      background: #FEF2F2; color: #B91C1C;
+      border: 1px solid #FECACA;
+    }
+
+    .speed-group { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .speed-btn {
+      border: 1px solid var(--border); background: var(--bg); color: var(--navy);
+      font-size: 11.5px; font-weight: 700; padding: 6px 9px; border-radius: 8px; cursor: pointer;
+    }
+    .speed-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+    .info-box {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px 16px; font-size: 12.2px; line-height: 1.55; color: var(--muted);
+    }
+    .info-box strong { color: var(--navy); }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; background: #F1F5F9; color: var(--navy);
+      padding: 2px 6px; border-radius: 5px;
+    }
+
+    /* Phone */
+    .phone-col { display: flex; flex-direction: column; align-items: center; gap: 10px; position: sticky; top: 18px; }
+    .phone {
+      width: 356px; height: 710px; border-radius: 44px;
+      background: #0D1B2A; padding: 11px;
+      box-shadow: 0 30px 68px rgba(6, 43, 73, 0.28), inset 0 0 0 1px rgba(255,255,255,0.14);
+    }
+    .viewport {
+      width: 100%; height: 100%; border-radius: 34px;
+      background: var(--bg); overflow: hidden;
+      display: flex; flex-direction: column; position: relative;
+    }
+
+    /* App Bar */
+    .appbar {
+      background: linear-gradient(135deg, #065F46, #0A5C4A);
+      padding: 36px 16px 20px;
+      color: #fff;
+      border-bottom-left-radius: 22px;
+      border-bottom-right-radius: 22px;
+      display: flex; align-items: center; gap: 10px;
+      flex-shrink: 0;
+    }
+    .avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: #044A38; border: 1.6px solid #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 14px;
+    }
+    .appbar-title { font-size: 14px; font-weight: 800; }
+    .appbar-sub { font-size: 10.5px; opacity: 0.85; }
+    .bell {
+      margin-left: auto; width: 32px; height: 32px; border-radius: 10px;
+      background: rgba(255,255,255,0.95); color: var(--navy);
+      display: grid; place-items: center; font-size: 13px; position: relative;
+    }
+    .bell i {
+      position: absolute; top: -4px; right: -4px;
+      background: #EF4444; color: #fff; font-style: normal;
+      font-size: 8.5px; font-weight: 800; padding: 1px 4px; border-radius: 999px;
+    }
+
+    /* Body Stack (Shimmer & Real layered in exact same space!) */
+    .body-stack {
+      flex: 1; position: relative; overflow: hidden;
+    }
+
+    .layer {
+      position: absolute; inset: 0;
+      padding: 12px 14px 20px;
+      display: flex; flex-direction: column; gap: 11px;
+      overflow: hidden;
+    }
+
+    /* Velvet Shimmer Wave */
+    @keyframes velvetWave {
+      0% { background-position: 180% 0; }
+      100% { background-position: -180% 0; }
+    }
+
+    .sk-bar {
+      background: linear-gradient(
+        105deg,
+        #E6EEEC 24%,
+        #F7FBFA 45%,
+        #FFFFFF 50%,
+        #F7FBFA 55%,
+        #E6EEEC 76%
+      );
+      background-size: 260% 100%;
+      animation: velvetWave calc(1.55s * var(--speed)) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      border-radius: 8px;
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      box-shadow: 0 5px 14px rgba(6, 43, 73, 0.04);
+    }
+
+    .credit-card {
+      background: linear-gradient(135deg, #062B49, #0A5C4A);
+      border: none; color: #fff;
+    }
+
+    .sk-credit-card {
+      background: linear-gradient(135deg, #DCE7E4, #E9F1EF);
+      border: 1px solid #D3E1DD;
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .kpi-card {
+      background: #fff; border: 1px solid var(--border);
+      border-radius: 15px; padding: 11px;
+      display: flex; align-items: center; gap: 9px;
+    }
+    .kpi-ico {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 14px; flex-shrink: 0;
+    }
+
+    .chart-bars {
+      height: 68px; display: flex; align-items: flex-end; gap: 8px;
+      padding-top: 8px;
+    }
+    .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .bar { width: 100%; border-radius: 6px 6px 3px 3px; }
+
+    .visit-row { display: flex; align-items: center; gap: 10px; }
+    .visit-img {
+      width: 68px; height: 52px; border-radius: 10px; flex-shrink: 0;
+      background: linear-gradient(135deg, #0A5C4A, #13B99A);
+      display: grid; place-items: center; color: #fff; font-size: 20px;
+    }
+
+    /* Layer visibility / transitions */
+    .layer-shimmer { z-index: 2; opacity: 1; pointer-events: none; }
+    .layer-real { z-index: 1; opacity: 0; }
+
+    .layer-real .block { will-change: opacity, transform, filter, clip-path; }
+
+    /* Mode states when loaded */
+    .state-loaded .layer-shimmer {
+      transition: opacity calc(300ms * var(--speed)) ease;
+      opacity: 0;
+    }
+
+    /* BEFORE: ugly sudden snap */
+    .mode-snap.state-loaded .layer-shimmer { transition: none; opacity: 0; }
+    .mode-snap.state-loaded .layer-real { transition: none; opacity: 1; }
+    .mode-snap.state-loaded .layer-real .block { opacity: 1; transform: none; filter: none; }
+
+    /* 1. Cross-Fade */
+    .mode-fade.state-loaded .layer-real {
+      transition: opacity calc(340ms * var(--speed)) var(--smooth);
+      opacity: 1;
+    }
+
+    /* 2. Staggered Cascade Lift */
+    .mode-cascade.state-loaded .layer-real { opacity: 1; }
+    .mode-cascade .layer-real .block { opacity: 0; transform: translateY(14px); }
+    .mode-cascade.state-loaded .layer-real .block {
+      opacity: 1; transform: translateY(0);
+      transition: opacity calc(340ms * var(--speed)) var(--smooth),
+                  transform calc(400ms * var(--speed)) var(--smooth);
+    }
+    .mode-cascade.state-loaded .layer-real .block:nth-child(2) { transition-delay: calc(55ms * var(--speed)); }
+    .mode-cascade.state-loaded .layer-real .block:nth-child(3) { transition-delay: calc(110ms * var(--speed)); }
+    .mode-cascade.state-loaded .layer-real .block:nth-child(4) { transition-delay: calc(165ms * var(--speed)); }
+    .mode-cascade.state-loaded .layer-real .block:nth-child(5) { transition-delay: calc(220ms * var(--speed)); }
+
+    /* 3. Blur-to-Sharp Focus */
+    .mode-blur .layer-real { opacity: 0; transform: scale(0.985); filter: blur(6px); }
+    .mode-blur.state-loaded .layer-real {
+      opacity: 1; transform: scale(1); filter: blur(0);
+      transition: opacity calc(360ms * var(--speed)) var(--smooth),
+                  transform calc(420ms * var(--speed)) var(--smooth),
+                  filter calc(380ms * var(--speed)) ease;
+    }
+
+    /* 4. Soft Curtain Wipe */
+    .mode-wipe .layer-real { opacity: 1; clip-path: inset(0 0 100% 0); }
+    .mode-wipe.state-loaded .layer-real {
+      clip-path: inset(0 0 0 0);
+      transition: clip-path calc(460ms * var(--speed)) var(--smooth);
+    }
+
+    .status-pill {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(6, 43, 73, 0.88); color: #fff;
+      font-size: 10.5px; font-weight: 700; padding: 5px 12px;
+      border-radius: 999px; z-index: 10; backdrop-filter: blur(6px);
+      white-space: nowrap;
+    }
+
+    .caption { font-size: 12px; color: var(--muted); text-align: center; }
+    .caption strong { color: var(--navy); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">DN</div>
+        <div>
+          <h1>Partner Home — Shimmer → Smooth Data Reveal Demos</h1>
+          <p>Exact card-matching velvet shimmer + 4 smooth reveal options (no sudden pop!)</p>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="left">
+        <div class="label">Select Reveal Animation (1–4)</div>
+        <div class="card-grid">
+          <button class="mode-card active" data-mode="cascade">
+            <span class="tag">Best</span>
+            <div class="num">1</div>
+            <h3>Staggered Cascade Lift</h3>
+            <p>Matched shimmer dissolve hota hai aur har card ek-ek karke softly 14px upar lift hoke appear hota hai.</p>
+          </button>
+
+          <button class="mode-card" data-mode="fade">
+            <span class="tag">Clean</span>
+            <div class="num">2</div>
+            <h3>Velvet Cross-Fade</h3>
+            <p>Shimmer aur real UI exact same Jagah overlap karke 340ms mein smoothly dissolve ho jaate hain.</p>
+          </button>
+
+          <button class="mode-card" data-mode="blur">
+            <span class="tag">Luxury</span>
+            <div class="num">3</div>
+            <h3>Blur-to-Sharp Focus</h3>
+            <p>Apple/Airbnb style — halka blur aur scale 0.985→1.0 se data crisp focus mein aata hai.</p>
+          </button>
+
+          <button class="mode-card" data-mode="wipe">
+            <span class="tag">Modern</span>
+            <div class="num">4</div>
+            <h3>Soft Curtain Reveal</h3>
+            <p>Top-to-bottom smooth reveal mask shimmer ke upar slide karke data kholta hai.</p>
+          </button>
+        </div>
+
+        <div class="toolbar">
+          <div class="btn-row">
+            <button class="btn btn-primary" id="playBtn">▶ Simulate Load (Shimmer → Data)</button>
+            <button class="btn btn-warn" id="snapBtn">Compare Old Sudden Snap</button>
+          </div>
+          <div class="speed-group">
+            <span>Speed:</span>
+            <button class="speed-btn active" data-speed="1">1× Normal</button>
+            <button class="speed-btn" data-speed="2">0.5× Slow</button>
+          </div>
+        </div>
+
+        <div class="info-box" id="infoBox"></div>
+      </section>
+
+      <aside class="phone-col">
+        <div class="phone">
+          <div class="viewport mode-cascade" id="viewport">
+            <div class="appbar">
+              <div class="avatar">A</div>
+              <div>
+                <div class="appbar-title">Anand Tech</div>
+                <div class="appbar-sub">✓ Partner Workspace</div>
+              </div>
+              <div class="bell">🔔<i>16</i></div>
+            </div>
+
+            <div class="body-stack">
+              <!-- EXACT MATCHING SHIMMER LAYER -->
+              <div class="layer layer-shimmer">
+                <!-- Banner skeleton -->
+                <div class="sk-bar" style="height:82px;border-radius:18px"></div>
+
+                <!-- Credit Wallet card skeleton -->
+                <div class="card sk-credit-card" style="padding:13px">
+                  <div class="sk-bar" style="height:10px;width:90px;margin-bottom:8px"></div>
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <div class="sk-bar" style="height:26px;width:110px;border-radius:7px"></div>
+                    <div class="sk-bar" style="height:30px;width:92px;border-radius:10px"></div>
+                  </div>
+                </div>
+
+                <!-- 4 KPI skeleton -->
+                <div class="kpi-grid">
+                  <div class="kpi-card"><div class="sk-bar" style="width:34px;height:34px;border-radius:10px"></div><div style="flex:1"><div class="sk-bar" style="height:14px;width:44px;margin-bottom:5px"></div><div class="sk-bar" style="height:9px;width:72%"></div></div></div>
+                  <div class="kpi-card"><div class="sk-bar" style="width:34px;height:34px;border-radius:10px"></div><div style="flex:1"><div class="sk-bar" style="height:14px;width:44px;margin-bottom:5px"></div><div class="sk-bar" style="height:9px;width:68%"></div></div></div>
+                  <div class="kpi-card"><div class="sk-bar" style="width:34px;height:34px;border-radius:10px"></div><div style="flex:1"><div class="sk-bar" style="height:14px;width:44px;margin-bottom:5px"></div><div class="sk-bar" style="height:9px;width:75%"></div></div></div>
+                  <div class="kpi-card"><div class="sk-bar" style="width:34px;height:34px;border-radius:10px"></div><div style="flex:1"><div class="sk-bar" style="height:14px;width:44px;margin-bottom:5px"></div><div class="sk-bar" style="height:9px;width:60%"></div></div></div>
+                </div>
+
+                <!-- Weekly chart skeleton -->
+                <div class="card">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+                    <div class="sk-bar" style="height:12px;width:110px"></div>
+                    <div class="sk-bar" style="height:18px;width:66px;border-radius:99px"></div>
+                  </div>
+                  <div class="chart-bars">
+                    <div class="chart-col"><div class="sk-bar bar" style="height:26px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:48px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:36px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:60px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:44px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:28px"></div></div>
+                    <div class="chart-col"><div class="sk-bar bar" style="height:20px"></div></div>
+                  </div>
+                </div>
+
+                <!-- Visit card skeleton -->
+                <div class="card">
+                  <div class="visit-row">
+                    <div class="sk-bar" style="width:68px;height:52px;border-radius:10px"></div>
+                    <div style="flex:1">
+                      <div class="sk-bar" style="height:12px;width:82%;margin-bottom:7px"></div>
+                      <div class="sk-bar" style="height:9px;width:55%;margin-bottom:7px"></div>
+                      <div class="sk-bar" style="height:20px;width:90px;border-radius:99px"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- REAL CONTENT LAYER -->
+              <div class="layer layer-real">
+                <div class="block card" style="height:82px;background:linear-gradient(125deg,#0A5C4A,#13B99A);border:none;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+                  <div>
+                    <div style="font-size:9.5px;font-weight:700;opacity:0.85">FEATURED BOOST</div>
+                    <div style="font-size:15px;font-weight:800;margin-top:2px">Get 3× More Buyer Leads</div>
+                  </div>
+                  <div style="font-size:28px">🚀</div>
+                </div>
+
+                <div class="block card credit-card" style="padding:13px">
+                  <div style="font-size:10px;opacity:0.8;font-weight:600">DigiCredits Balance</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+                    <div style="font-size:24px;font-weight:800;letter-spacing:-0.5px">900 Credits</div>
+                    <div style="background:#fff;color:#062B49;font-size:11px;font-weight:800;padding:7px 12px;border-radius:10px">+ Top Up</div>
+                  </div>
+                </div>
+
+                <div class="block kpi-grid">
+                  <div class="kpi-card"><div class="kpi-ico" style="background:#FFF8E7;color:#D97706">⏳</div><div><div style="font-size:15px;font-weight:800">14</div><div style="font-size:9.5px;color:var(--muted);font-weight:600">Pending Visits</div></div></div>
+                  <div class="kpi-card"><div class="kpi-ico" style="background:#EAFBF1;color:#059669">✓</div><div><div style="font-size:15px;font-weight:800">36</div><div style="font-size:9.5px;color:var(--muted);font-weight:600">Completed</div></div></div>
+                  <div class="kpi-card"><div class="kpi-ico" style="background:#EDF5FF;color:#2563EB">↻</div><div><div style="font-size:15px;font-weight:800">2</div><div style="font-size:9.5px;color:var(--muted);font-weight:600">Rescheduled</div></div></div>
+                  <div class="kpi-card"><div class="kpi-ico" style="background:#FFF1F2;color:#E11D48">✕</div><div><div style="font-size:15px;font-weight:800">0</div><div style="font-size:9.5px;color:var(--muted);font-weight:600">Cancelled</div></div></div>
+                </div>
+
+                <div class="block card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                    <div style="font-size:12.5px;font-weight:800">Visit Overview</div>
+                    <div style="font-size:9.5px;font-weight:700;padding:3px 8px;border:1px solid var(--border);border-radius:99px">This Week ▾</div>
+                  </div>
+                  <div class="chart-bars">
+                    <div class="chart-col"><div class="bar" style="height:26px;background:#A3E5C8"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:48px;background:#A3E5C8"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:36px;background:#A3E5C8"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:60px;background:#065F46"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:44px;background:#A3E5C8"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:28px;background:#A3E5C8"></div></div>
+                    <div class="chart-col"><div class="bar" style="height:20px;background:#A3E5C8"></div></div>
+                  </div>
+                </div>
+
+                <div class="block card">
+                  <div class="visit-row">
+                    <div class="visit-img">🏢</div>
+                    <div style="flex:1">
+                      <div style="font-size:12px;font-weight:800">2 BHK Furnished Flat, Ambala</div>
+                      <div style="font-size:10.5px;color:var(--muted);margin-top:2px">Buyer: Anans · 11:00 AM</div>
+                      <div style="display:inline-block;margin-top:5px;background:#E6F4F0;color:#0A5C4A;font-size:9.5px;font-weight:800;padding:3px 9px;border-radius:99px">Call Buyer</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="status-pill" id="statusPill">Shimmer Loading…</div>
+            </div>
+          </div>
+        </div>
+        <div class="caption">
+          Click <strong>Simulate Load</strong> or press <strong>1–4</strong> to compare
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const meta = {
+      cascade: {
+        title: '1. Staggered Cascade Lift (Recommended)',
+        flutter: 'AnimatedSwitcher (320ms) + SmoothEntrance stagger (55ms per card)',
+        desc: 'Matched shimmer cards dissolve hote hi real cards ek silky wave mein upar lift hote hain — bilkul zero sudden pop!'
+      },
+      fade: {
+        title: '2. Velvet Cross-Fade',
+        flutter: 'AnimatedSwitcher(duration: 340ms, switchInCurve: Curves.easeOutCubic)',
+        desc: 'Sabse lightweight aur 100% jitter-free: exact matching skeleton position pe real UI dissolve hota hai.'
+      },
+      blur: {
+        title: '3. Blur-to-Sharp Focus',
+        flutter: 'AnimatedSwitcher + ImageFiltered(blur) + ScaleTransition(0.985→1.0)',
+        desc: 'Luxury iOS/Airbnb feel — data soft blur se sharp crystal focus mein aata hai.'
+      },
+      wipe: {
+        title: '4. Soft Curtain Reveal',
+        flutter: 'ClipRect + TweenAnimationBuilder(top-to-bottom reveal)',
+        desc: 'Top-to-bottom reading-order wipe jo shimmer ko smoothly hata kar content dikhata hai.'
+      },
+      snap: {
+        title: 'Old Behavior (Sudden Snap)',
+        flutter: 'Direct if (isBootstrapping) return _buildHomeSkeleton(); (No AnimatedSwitcher!)',
+        desc: 'Yahi abhi app mein ho raha hai — bina transition ke shimmer gayab aur data achanak pop hota hai.'
+      }
+    };
+
+    const viewport = document.getElementById('viewport');
+    const statusPill = document.getElementById('statusPill');
+    const infoBox = document.getElementById('infoBox');
+    let currentMode = 'cascade';
+    let speed = 1;
+    let loadTimer = null;
+
+    function renderInfo() {
+      const m = meta[currentMode];
+      infoBox.innerHTML = `
+        <strong>${m.title}</strong><br>
+        Flutter: <span class="code">${m.flutter}</span><br>
+        <span style="display:inline-block;margin-top:4px">${m.desc}</span>
+      `;
+    }
+
+    function simulateLoad(mode = currentMode) {
+      clearTimeout(loadTimer);
+      currentMode = mode;
+      viewport.className = `viewport mode-${mode}`;
+      statusPill.textContent = 'Shimmer Loading…';
+      renderInfo();
+      loadTimer = setTimeout(() => {
+        viewport.classList.add('state-loaded');
+        statusPill.textContent = mode === 'snap' ? '⚠ Sudden Snap (No Animation)' : '✓ Smoothly Loaded!';
+      }, Math.round(950 * speed));
+    }
+
+    document.querySelectorAll('.mode-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        simulateLoad(card.dataset.mode);
+      });
+    });
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      const active = document.querySelector('.mode-card.active')?.dataset.mode || 'cascade';
+      simulateLoad(active);
+    });
+
+    document.getElementById('snapBtn').addEventListener('click', () => simulateLoad('snap'));
+
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        speed = Number(btn.dataset.speed);
+        document.documentElement.style.setProperty('--speed', speed);
+        simulateLoad(currentMode);
+      });
+    });
+
+    document.addEventListener('keydown', e => {
+      const m = { '1': 'cascade', '2': 'fade', '3': 'blur', '4': 'wipe' };
+      if (m[e.key]) document.querySelector(`.mode-card[data-mode="${m[e.key]}"]`)?.click();
+    });
+
+    simulateLoad('cascade');
+  </script>
+</body>
+</html>

@@ -104,12 +104,18 @@
 		<string>mailto</string>
 	</array>
 
-	<!-- Network Security for API calls and property media -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
+	<!-- Firebase Phone Auth URL Scheme (encoded GOOGLE_APP_ID) -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>app-1-1057092143292-ios-8d9ad88b9345f916a4e8b9</string>
+			</array>
+		</dict>
+	</array>
 
 	<!-- Google Maps Platform Views -->
 	<key>io.flutter.embedded_views_preview</key>

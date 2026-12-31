@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DigiNiwas — 4 Smooth Page Transition Previews</title>
+  <style>
+    :root {
+      --navy: #062B49;
+      --turquoise: #13B99A;
+      --green: #007E68;
+      --bg: #F8F9FA;
+      --surface: #FFFFFF;
+      --text-secondary: #6C7E93;
+      --text-muted: #A8B8CA;
+      --border: #ECEFF2;
+      --dur: 420ms;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-material: cubic-bezier(0.2, 0, 0, 1);
+      --ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(circle at 12% 15%, rgba(19, 185, 154, 0.10), transparent 38%),
+        radial-gradient(circle at 88% 82%, rgba(6, 43, 73, 0.08), transparent 40%),
+        #EEF2F6;
+      color: var(--navy);
+      min-height: 100vh;
+      padding: 24px 20px 40px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--navy), var(--green));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 8px 20px rgba(6, 43, 73, 0.18);
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+
+    .header p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .current-pill {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--navy);
+      background: #fff;
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 2px 8px rgba(6, 43, 73, 0.04);
+    }
+
+    .current-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--turquoise);
+    }
+
+    /* Main Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+      .controls-panel { width: 100%; }
+    }
+
+    /* Controls Panel */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--text-secondary);
+      margin-bottom: -4px;
+    }
+
+    .anim-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .anim-grid { grid-template-columns: 1fr; }
+    }
+
+    .anim-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 15px 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: transform 180ms var(--ease-spring), border-color 180ms ease, box-shadow 180ms ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .anim-card:hover {
+      transform: translateY(-2px);
+      border-color: #CBD5E1;
+      box-shadow: 0 10px 24px rgba(6, 43, 73, 0.06);
+    }
+
+    .anim-card.active {
+      border-color: var(--turquoise);
+      background: linear-gradient(180deg, rgba(19, 185, 154, 0.06) 0%, #FFFFFF 100%);
+      box-shadow: 0 12px 26px rgba(19, 185, 154, 0.14);
+    }
+
+    .anim-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg);
+      color: var(--navy);
+      margin-bottom: 10px;
+      transition: background 180ms ease, color 180ms ease;
+    }
+
+    .anim-card.active .anim-num {
+      background: var(--turquoise);
+      color: #fff;
+    }
+
+    .anim-tag {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(6, 43, 73, 0.06);
+      color: var(--navy);
+    }
+
+    .anim-card.active .anim-tag {
+      background: rgba(19, 185, 154, 0.15);
+      color: var(--green);
+    }
+
+    .anim-card h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 4px;
+    }
+
+    .anim-card p {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .anim-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+
+    .meta-chip {
+      background: #F1F5F9;
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+
+    /* Action Bar */
+    .toolbar {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 4px 14px rgba(6, 43, 73, 0.04);
+    }
+
+    .speed-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .speed-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-right: 4px;
+    }
+
+    .speed-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--navy);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .speed-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      border: none;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 9px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 120ms ease, opacity 120ms ease, background 150ms ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--turquoise), var(--green));
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(19, 185, 154, 0.28);
+    }
+
+    .btn-secondary {
+      background: var(--bg);
+      color: var(--navy);
+      border: 1px solid var(--border);
+    }
+
+    /* Info Box */
+    .info-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .info-box strong { color: var(--navy); }
+
+    .code-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      background: #F1F5F9;
+      color: var(--navy);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .tip-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Phone Frame */
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 20px;
+    }
+
+    .phone {
+      width: 356px;
+      height: 720px;
+      border-radius: 44px;
+      background: #0D1B2A;
+      padding: 11px;
+      box-shadow:
+        0 30px 70px rgba(6, 43, 73, 0.26),
+        0 8px 20px rgba(6, 43, 73, 0.14),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      position: relative;
+    }
+
+    .screen-viewport {
+      width: 100%;
+      height: 100%;
+      border-radius: 34px;
+      background: var(--bg);
+      overflow: hidden;
+      position: relative;
+      transform: translateZ(0);
+    }
+
+    .dynamic-island {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 96px;
+      height: 24px;
+      border-radius: 999px;
+      background: #0A141F;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      padding: 14px 24px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--navy);
+      z-index: 50;
+      pointer-events: none;
+      transition: color 250ms ease;
+    }
+
+    .status-bar.light { color: #fff; }
+
+    /* Pages */
+    .page {
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      overflow: hidden;
+      will-change: transform, opacity, border-radius, filter;
+    }
+
+    .page-home {
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      transform-origin: center center;
+    }
+
+    .home-scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 43, 73, 0.34);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .page-details {
+      z-index: 30;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate3d(100%, 0, 0);
+      box-shadow: -12px 0 40px rgba(6, 43, 73, 0.16);
+      transform-origin: center center;
+    }
+
+    .page-details.is-visible {
+      pointer-events: auto;
+    }
+
+    /* Home Content */
+    .home-header {
+      padding: 50px 18px 12px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .home-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .loc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .loc-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .bell-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      color: var(--navy);
+      font-size: 14px;
+    }
+
+    .search-bar {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .home-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 24px;
+    }
+
+    .home-scroll::-webkit-scrollbar { width: 0; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .section-head h2 {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .section-head span {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--green);
+    }
+
+    .prop-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      margin-bottom: 14px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(6, 43, 73, 0.045);
+      transition: transform 140ms ease, box-shadow 140ms ease;
+    }
+
+    .prop-card:hover {
+      box-shadow: 0 10px 22px rgba(6, 43, 73, 0.09);
+    }
+
+    .prop-card:active {
+      transform: scale(0.98);
+    }
+
+    .prop-img {
+      height: 148px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .badge-row {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge-verified {
+      background: rgba(6, 43, 73, 0.84);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
+    }
+
+    .badge-fav {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      color: var(--navy);
+    }
+
+    .prop-body {
+      padding: 12px 13px 13px;
+    }
+
+    .prop-price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 3px;
+    }
+
+    .prop-price {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .prop-type {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--green);
+      background: rgba(19, 185, 154, 0.12);
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+
+    .prop-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 2px;
+    }
+
+    .prop-loc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 9px;
+    }
+
+    .prop-specs {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-weight: 600;
+    }
+
+    /* Details Page */
+    .details-hero {
+      height: 270px;
+      position: relative;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .details-topbar {
+      position: absolute;
+      top: 46px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      z-index: 10;
+    }
+
+    .circle-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      color: var(--navy);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(6, 43, 73, 0.16);
+      font-size: 16px;
+      font-weight: 700;
+      transition: transform 120ms ease;
+    }
+
+    .circle-btn:active { transform: scale(0.92); }
+
+    .hero-counter {
+      position: absolute;
+      bottom: 12px;
+      right: 14px;
+      background: rgba(6, 43, 73, 0.72);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .sheet-handle {
+      display: none;
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.75);
+      z-index: 12;
+    }
+
+    .page-details.mode-sheet .sheet-handle {
+      display: block;
+    }
+
+    .details-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px 92px;
+      background: #fff;
+    }
+
+    .details-body::-webkit-scrollbar { width: 0; }
+
+    .stagger-item {
+      transition: transform var(--dur) var(--ease-spring), opacity var(--dur) var(--ease-spring);
+    }
+
+    .details-price-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .details-price {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.4px;
+    }
+
+    .details-emi {
+      font-size: 11px;
+      color: var(--green);
+      font-weight: 700;
+      background: rgba(19, 185, 154, 0.12);
+      padding: 4px 8px;
+      border-radius: 8px;
+    }
+
+    .details-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 4px;
+    }
+
+    .details-loc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .spec-tile {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .spec-val {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .spec-lbl {
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .detail-section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+
+    .detail-desc {
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+
+    .amenity-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .amenity-chip {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--navy);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .agent-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .agent-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--navy), var(--turquoise));
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+    }
+
+    .details-cta {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px 20px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+    }
+
+    .cta-outline {
+      flex: 1;
+      border: 1.5px solid var(--navy);
+      background: #fff;
+      color: var(--navy);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 11px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .cta-fill {
+      flex: 1.3;
+      border: none;
+      background: linear-gradient(135deg, var(--turquoise), var(--green));
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 11px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 6px 14px rgba(19, 185, 154, 0.30);
+    }
+
+    /* Hero Morph Floating Layer */
+    .hero-morph {
+      position: absolute;
+      z-index: 45;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      box-shadow: 0 18px 40px rgba(6, 43, 73, 0.22);
+      will-change: top, left, width, height, border-radius, opacity;
+    }
+
+    .phone-caption {
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .phone-caption strong { color: var(--navy); }
+
+    /* Bottom Nav hint on home */
+    .home-nav {
+      height: 58px;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-bottom: 6px;
+    }
+    .home-nav .nav-active { color: var(--green); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="logo-badge">DN</div>
+        <div>
+          <h1>Page Transition Preview — 4 Smooth Animations</h1>
+          <p>Property card pe click karke open/back transition live feel karein</p>
+        </div>
+      </div>
+      <div class="current-pill">
+        <span class="current-dot"></span>
+        Current app: <span class="code-inline">Transition.cupertino (320ms)</span>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left: Animation Picker -->
+      <section class="controls-panel">
+        <div class="panel-label">Choose Animation (Press 1–4)</div>
+        <div class="anim-grid" id="animGrid">
+          <button class="anim-card active" data-anim="parallax">
+            <span class="anim-tag">Recommended</span>
+            <div class="anim-num">1</div>
+            <h3>Shared Axis Parallax</h3>
+            <p>Incoming screen right se silky glide karta hai aur piche wali screen smoothly left shift + dim hoti hai.</p>
+            <div class="anim-meta">
+              <span class="meta-chip">400ms</span>
+              <span class="meta-chip">iOS + Depth</span>
+            </div>
+          </button>
+
+          <button class="anim-card" data-anim="hero">
+            <span class="anim-tag">Premium</span>
+            <div class="anim-num">2</div>
+            <h3>Hero Card Expand</h3>
+            <p>Clicked property card ki image expand hokar Property Details banner ban jaati hai, aur text stagger fade hota hai.</p>
+            <div class="anim-meta">
+              <span class="meta-chip">460ms</span>
+              <span class="meta-chip">Shared Element</span>
+            </div>
+          </button>
+
+          <button class="anim-card" data-anim="zoom">
+            <span class="anim-tag">Modern</span>
+            <div class="anim-num">3</div>
+            <h3>Fade + Soft Zoom Rise</h3>
+            <p>Nayi screen halka upar aur scale 0.94→1.0 ke saath open hoti hai, background soft scale-back hota hai.</p>
+            <div class="anim-meta">
+              <span class="meta-chip">380ms</span>
+              <span class="meta-chip">Global Safe</span>
+            </div>
+          </button>
+
+          <button class="anim-card" data-anim="sheet">
+            <span class="anim-tag">Fluid</span>
+            <div class="anim-num">4</div>
+            <h3>Silky Sheet Slide-Up</h3>
+            <p>Rounded top edges ke saath bottom se smooth full-screen rise — modal feel aur buttery back gesture.</p>
+            <div class="anim-meta">
+              <span class="meta-chip">420ms</span>
+              <span class="meta-chip">Spring Curve</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="toolbar">
+          <div class="speed-group">
+            <span class="speed-label">Speed:</span>
+            <button class="speed-btn active" data-speed="1">1× Normal</button>
+            <button class="speed-btn" data-speed="2">0.5× Slow</button>
+            <button class="speed-btn" data-speed="3">0.33× Ultra</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="toggleBtn">Open Property →</button>
+            <button class="btn btn-secondary" id="replayBtn">Replay</button>
+          </div>
+        </div>
+
+        <div class="info-box" id="infoBox"></div>
+      </section>
+
+      <!-- Right: Phone Preview -->
+      <aside class="phone-wrap">
+        <div class="phone">
+          <div class="screen-viewport" id="viewport">
+            <div class="dynamic-island"></div>
+            <div class="status-bar" id="statusBar">
+              <span>9:41</span>
+              <span>5G · 100%</span>
+            </div>
+
+            <!-- HOME PAGE -->
+            <div class="page page-home" id="pageHome">
+              <div class="home-header">
+                <div class="home-top-row">
+                  <div>
+                    <div class="loc-chip">📍 Noida Sector 150 ▾</div>
+                    <div class="loc-sub">Verified Homes · DigiNiwas</div>
+                  </div>
+                  <div class="bell-btn">🔔</div>
+                </div>
+                <div class="search-bar">🔍 Search 2/3 BHK, villas, plots...</div>
+              </div>
+
+              <div class="home-scroll">
+                <div class="section-head">
+                  <h2>Featured Properties</h2>
+                  <span>View all</span>
+                </div>
+
+                <!-- Card 1 -->
+                <article class="prop-card" data-id="0">
+                  <div class="prop-img" id="cardImg0"></div>
+                  <div class="prop-body">
+                    <div class="prop-price-row">
+                      <span class="prop-price">₹1.85 Cr</span>
+                      <span class="prop-type">3 BHK</span>
+                    </div>
+                    <div class="prop-title">Emerald Heights Residency</div>
+                    <div class="prop-loc">Sector 150, Noida Express</div>
+                    <div class="prop-specs">
+                      <span>🛏 3 Beds</span>
+                      <span>🛁 3 Baths</span>
+                      <span>📐 1,850 sqft</span>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Card 2 -->
+                <article class="prop-card" data-id="1">
+                  <div class="prop-img" id="cardImg1"></div>
+                  <div class="prop-body">
+                    <div class="prop-price-row">
+                      <span class="prop-price">₹3.40 Cr</span>
+                      <span class="prop-type">Villa</span>
+                    </div>
+                    <div class="prop-title">Palm Courtyard Villa</div>
+                    <div class="prop-loc">Golf Course Ext, Gurugram</div>
+                    <div class="prop-specs">
+                      <span>🛏 4 Beds</span>
+                      <span>🛁 4 Baths</span>
+                      <span>📐 3,120 sqft</span>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Card 3 -->
+                <article class="prop-card" data-id="2">
+                  <div class="prop-img" id="cardImg2"></div>
+                  <div class="prop-body">
+                    <div class="prop-price-row">
+                      <span class="prop-price">₹92 Lakh</span>
+                      <span class="prop-type">2 BHK</span>
+                    </div>
+                    <div class="prop-title">Aqua Vista Smart Suites</div>
+                    <div class="prop-loc">Indirapuram, Ghaziabad</div>
+                    <div class="prop-specs">
+                      <span>🛏 2 Beds</span>
+                      <span>🛁 2 Baths</span>
+                      <span>📐 1,240 sqft</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="home-nav">
+                <div class="nav-active">🏠<br>Home</div>
+                <div>🗺<br>Explore</div>
+                <div>❤️<br>Saved</div>
+                <div>👤<br>Profile</div>
+              </div>
+
+              <div class="home-scrim" id="homeScrim"></div>
+            </div>
+
+            <!-- Floating Hero Morph Element -->
+            <div class="hero-morph" id="heroMorph"></div>
+
+            <!-- DETAILS PAGE -->
+            <div class="page page-details" id="pageDetails">
+              <div class="sheet-handle"></div>
+              <div class="details-hero" id="detailsHero">
+                <div class="details-topbar">
+                  <button class="circle-btn" id="backBtn" aria-label="Back">←</button>
+                  <button class="circle-btn" aria-label="Share">↗</button>
+                </div>
+                <div class="hero-counter">1 / 12 Photos</div>
+              </div>
+
+              <div class="details-body">
+                <div class="stagger-item" data-stagger="1">
+                  <div class="details-price-row">
+                    <span class="details-price" id="dPrice">₹1.85 Cr</span>
+                    <span class="details-emi" id="dEmi">EMI ₹1.22L/mo</span>
+                  </div>
+                  <div class="details-title" id="dTitle">Emerald Heights Residency</div>
+                  <div class="details-loc" id="dLoc">📍 Sector 150, Noida Expressway</div>
+                </div>
+
+                <div class="spec-grid stagger-item" data-stagger="2">
+                  <div class="spec-tile"><div class="spec-val" id="dBeds">3 BHK</div><div class="spec-lbl">Config</div></div>
+                  <div class="spec-tile"><div class="spec-val" id="dArea">1,850</div><div class="spec-lbl">Sq. Ft.</div></div>
+                  <div class="spec-tile"><div class="spec-val">Ready</div><div class="spec-lbl">Status</div></div>
+                </div>
+
+                <div class="stagger-item" data-stagger="3">
+                  <div class="detail-section-title">About Property</div>
+                  <p class="detail-desc" id="dDesc">
+                    Sunlit corner residence overlooking landscaped greens with smart-home automation, covered EV parking, and 24×7 concierge security.
+                  </p>
+                  <div class="detail-section-title">Amenities</div>
+                  <div class="amenity-wrap">
+                    <span class="amenity-chip">🏊 Infinity Pool</span>
+                    <span class="amenity-chip">🏋 Clubhouse</span>
+                    <span class="amenity-chip">🚗 EV Parking</span>
+                    <span class="amenity-chip">🌳 Sky Garden</span>
+                  </div>
+                  <div class="agent-card">
+                    <div class="agent-avatar">RK</div>
+                    <div>
+                      <div style="font-size:12.5px;font-weight:700;color:var(--navy)">Rohan Kapoor</div>
+                      <div style="font-size:11px;color:var(--text-secondary)">Verified DigiNiwas Partner</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="details-cta stagger-item" data-stagger="4">
+                <button class="cta-outline">Call</button>
+                <button class="cta-fill">Book Site Visit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="phone-caption">
+          Click any <strong>property card</strong> to open · Press <strong>Esc</strong> or <strong>←</strong> to go back
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Offline architectural SVG artworks matching DigiNiwas palette
+    function makeArtwork(palette) {
+      return `
+        <svg viewBox="0 0 400 260" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sky_${palette.id}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${palette.sky1}" />
+              <stop offset="100%" stop-color="${palette.sky2}" />
+            </linearGradient>
+            <linearGradient id="bldg_${palette.id}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${palette.wall1}" />
+              <stop offset="100%" stop-color="${palette.wall2}" />
+            </linearGradient>
+          </defs>
+          <rect width="400" height="260" fill="url(#sky_${palette.id})" />
+          <circle cx="${palette.sunX}" cy="64" r="36" fill="${palette.sun}" opacity="0.9" />
+          <path d="M0 198 Q110 175 215 196 T400 186 L400 260 L0 260 Z" fill="${palette.hill}" opacity="0.55" />
+          <!-- Modern building -->
+          <rect x="78" y="88" width="132" height="142" rx="6" fill="url(#bldg_${palette.id})" />
+          <rect x="200" y="114" width="122" height="116" rx="6" fill="${palette.wallDark}" />
+          <rect x="68" y="84" width="152" height="9" rx="3" fill="${palette.accent}" />
+          <rect x="192" y="110" width="140" height="8" rx="3" fill="${palette.accent}" />
+          <!-- Glass windows -->
+          <rect x="96" y="108" width="38" height="32" rx="3" fill="${palette.glass}" opacity="0.88" />
+          <rect x="148" y="108" width="38" height="32" rx="3" fill="${palette.glass}" opacity="0.7" />
+          <rect x="96" y="152" width="38" height="32" rx="3" fill="${palette.glass}" opacity="0.72" />
+          <rect x="148" y="152" width="38" height="32" rx="3" fill="${palette.glass}" opacity="0.92" />
+          <rect x="218" y="132" width="38" height="40" rx="3" fill="${palette.glass}" opacity="0.84" />
+          <rect x="268" y="132" width="38" height="40" rx="3" fill="${palette.glass}" opacity="0.65" />
+          <!-- Foreground ground & pool -->
+          <rect x="0" y="218" width="400" height="42" fill="${palette.ground}" />
+          <rect x="115" y="226" width="170" height="18" rx="9" fill="${palette.pool}" opacity="0.85" />
+          <circle cx="48" cy="202" r="24" fill="${palette.tree}" />
+          <circle cx="354" cy="196" r="28" fill="${palette.tree}" />
+        </svg>
+      `;
+    }
+
+    const properties = [
+      {
+        price: '₹1.85 Cr',
+        emi: 'EMI ₹1.22L/mo',
+        title: 'Emerald Heights Residency',
+        loc: '📍 Sector 150, Noida Expressway',
+        beds: '3 BHK',
+        area: '1,850',
+        desc: 'Sunlit corner residence overlooking landscaped greens with smart-home automation, covered EV parking, and 24×7 concierge security.',
+        art: makeArtwork({ id: 'p1', sky1: '#0A3D62', sky2: '#13B99A', sun: '#FFEAA7', sunX: 315, hill: '#007E68', wall1: '#FFFFFF', wall2: '#DCE7EE', wallDark: '#062B49', accent: '#13B99A', glass: '#7CE8D3', ground: '#062B49', pool: '#13B99A', tree: '#0E8F76' })
+      },
+      {
+        price: '₹3.40 Cr',
+        emi: 'EMI ₹2.24L/mo',
+        title: 'Palm Courtyard Villa',
+        loc: '📍 Golf Course Ext, Gurugram',
+        beds: '4 BHK',
+        area: '3,120',
+        desc: 'Independent luxury villa with double-height living area, private garden terrace, Italian marble flooring, and dedicated servant suite.',
+        art: makeArtwork({ id: 'p2', sky1: '#183654', sky2: '#6C91B0', sun: '#FDE68A', sunX: 86, hill: '#0E4C64', wall1: '#F8FAFC', wall2: '#D5DEE7', wallDark: '#12334F', accent: '#E2B66A', glass: '#A5F3FC', ground: '#0D273E', pool: '#38BDF8', tree: '#0F766E' })
+      },
+      {
+        price: '₹92 Lakh',
+        emi: 'EMI ₹60.5K/mo',
+        title: 'Aqua Vista Smart Suites',
+        loc: '📍 Indirapuram, Ghaziabad',
+        beds: '2 BHK',
+        area: '1,240',
+        desc: 'Modern ready-to-move smart apartment near metro station with modular kitchen, clubhouse access, and peaceful park-facing balconies.',
+        art: makeArtwork({ id: 'p3', sky1: '#006E5B', sky2: '#13B99A', sun: '#FFFFFF', sunX: 280, hill: '#062B49', wall1: '#FFFFFF', wall2: '#E3F1EE', wallDark: '#093B5C', accent: '#F4F7F9', glass: '#99F6E4', ground: '#062B49', pool: '#5EEAD4', tree: '#005C4B' })
+      }
+    ];
+
+    const animInfo = {
+      parallax: {
+        baseMs: 400,
+        ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        title: '1. Shared Axis Parallax',
+        flutter: 'CustomTransition (Slide + Fade + Background Parallax)',
+        desc: 'Har global route (Get.to / Get.toNamed) pe bina extra Hero code ke silky feel deta hai. Sabse reliable aur iOS-level smooth.'
+      },
+      hero: {
+        baseMs: 460,
+        ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        title: '2. Hero Card Expand (Container Transform)',
+        flutter: 'Hero + PageRouteBuilder (OpenContainer style)',
+        desc: 'Property card tap karte hi image directly details header mein morph hoti hai aur price/details stagger karke reveal hote hain.'
+      },
+      zoom: {
+        baseMs: 380,
+        ease: 'cubic-bezier(0.2, 0, 0, 1)',
+        title: '3. Fade + Soft Zoom Rise',
+        flutter: 'CustomTransition (Scale 0.94→1.0 + Vertical Offset + Fade)',
+        desc: 'Ultra-clean modern Material feel — kisi bhi screen transition pe harsh jump nahi lagta.'
+      },
+      sheet: {
+        baseMs: 420,
+        ease: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        title: '4. Silky Sheet Slide-Up',
+        flutter: 'CustomTransition (Bottom Slide + Border Radius + Dim)',
+        desc: 'Full-screen adaptive sheet jo rounded corners ke saath smooth upar glide karti hai — property preview & filters ke liye superb.'
+      }
+    };
+
+    // Populate cards
+    properties.forEach((p, idx) => {
+      const el = document.getElementById(`cardImg${idx}`);
+      el.innerHTML = p.art + `
+        <div class="badge-row">
+          <span class="badge-verified">✓ Verified</span>
+          <span class="badge-fav">♡</span>
+        </div>
+      `;
+    });
+
+    let currentAnim = 'parallax';
+    let speedMult = 1;
+    let isOpen = false;
+    let activeCardIdx = 0;
+    let isAnimating = false;
+
+    const pageHome = document.getElementById('pageHome');
+    const pageDetails = document.getElementById('pageDetails');
+    const homeScrim = document.getElementById('homeScrim');
+    const statusBar = document.getElementById('statusBar');
+    const heroMorph = document.getElementById('heroMorph');
+    const detailsHero = document.getElementById('detailsHero');
+    const viewport = document.getElementById('viewport');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const replayBtn = document.getElementById('replayBtn');
+    const infoBox = document.getElementById('infoBox');
+    const staggerItems = Array.from(document.querySelectorAll('.stagger-item'));
+
+    function renderInfo() {
+      const info = animInfo[currentAnim];
+      const actualMs = Math.round(info.baseMs * speedMult);
+      infoBox.innerHTML = `
+        <strong>${info.title}</strong> · <span class="code-inline">${actualMs}ms</span><br>
+        Flutter implementation: <span class="code-inline">${info.flutter}</span><br>
+        <span style="display:inline-block;margin-top:4px">${info.desc}</span>
+        <div class="tip-bar">💡 Tip: <strong>lib/app.dart</strong> mein ek hi custom <span class="code-inline">CustomTransition</span> set karne se pure app ke GetX routes smooth ho sakte hain.</div>
+      `;
+    }
+
+    function fillDetails(idx) {
+      const p = properties[idx];
+      // Preserve topbar & counter inside detailsHero
+      const oldSvg = detailsHero.querySelector('svg');
+      if (oldSvg) oldSvg.remove();
+      detailsHero.insertAdjacentHTML('afterbegin', p.art);
+      document.getElementById('dPrice').textContent = p.price;
+      document.getElementById('dEmi').textContent = p.emi;
+      document.getElementById('dTitle').textContent = p.title;
+      document.getElementById('dLoc').textContent = p.loc;
+      document.getElementById('dBeds').textContent = p.beds;
+      document.getElementById('dArea').textContent = p.area;
+      document.getElementById('dDesc').textContent = p.desc;
+    }
+
+    function resetTransitions() {
+      [pageHome, pageDetails, homeScrim, heroMorph, ...staggerItems].forEach(el => {
+        el.style.transition = 'none';
+      });
+    }
+
+    function getRelRect(el) {
+      const vr = viewport.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return {
+        top: r.top - vr.top,
+        left: r.left - vr.left,
+        width: r.width,
+        height: r.height
+      };
+    }
+
+    function openDetails(cardIdx = activeCardIdx) {
+      if (isAnimating || isOpen) return;
+      activeCardIdx = cardIdx;
+      fillDetails(cardIdx);
+      isAnimating = true;
+      isOpen = true;
+      toggleBtn.textContent = '← Back to Home';
+      statusBar.classList.add('light');
+
+      const info = animInfo[currentAnim];
+      const ms = Math.round(info.baseMs * speedMult);
+      const ease = info.ease;
+
+      pageDetails.classList.toggle('mode-sheet', currentAnim === 'sheet');
+      pageDetails.classList.add('is-visible');
+
+      resetTransitions();
+      heroMorph.style.opacity = '0';
+      staggerItems.forEach(el => {
+        el.style.opacity = '1';
+        el.style.transform = 'translate3d(0,0,0)';
+      });
+
+      if (currentAnim === 'parallax') {
+        pageHome.style.transform = 'translate3d(0,0,0) scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.opacity = '1';
+        pageDetails.style.borderRadius = '0px';
+        pageDetails.style.transform = 'translate3d(100%, 0, 0)';
+
+        void pageDetails.offsetWidth;
+
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'translate3d(-26%, 0, 0) scale(0.96)';
+        homeScrim.style.opacity = '1';
+        pageDetails.style.transform = 'translate3d(0, 0, 0)';
+      } else if (currentAnim === 'hero') {
+        const cardImg = document.getElementById(`cardImg${cardIdx}`);
+        const from = getRelRect(cardImg);
+        const to = { top: 0, left: 0, width: viewport.clientWidth, height: 270 };
+
+        heroMorph.innerHTML = properties[cardIdx].art;
+        heroMorph.style.top = `${from.top}px`;
+        heroMorph.style.left = `${from.left}px`;
+        heroMorph.style.width = `${from.width}px`;
+        heroMorph.style.height = `${from.height}px`;
+        heroMorph.style.borderRadius = '18px 18px 0 0';
+        heroMorph.style.opacity = '1';
+
+        pageHome.style.transform = 'scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.borderRadius = '0px';
+        pageDetails.style.transform = 'translate3d(0, 14px, 0) scale(0.985)';
+        pageDetails.style.opacity = '0';
+
+        staggerItems.forEach(el => {
+          el.style.opacity = '0';
+          el.style.transform = 'translate3d(0, 18px, 0)';
+        });
+
+        void heroMorph.offsetWidth;
+
+        const heroEase = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        heroMorph.style.transition = `top ${ms}ms ${heroEase}, left ${ms}ms ${heroEase}, width ${ms}ms ${heroEase}, height ${ms}ms ${heroEase}, border-radius ${ms}ms ${heroEase}, opacity 160ms ease`;
+        pageHome.style.transition = `transform ${ms}ms ${heroEase}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `opacity ${Math.round(ms * 0.75)}ms ease ${Math.round(ms * 0.15)}ms, transform ${ms}ms ${heroEase}`;
+
+        heroMorph.style.top = `${to.top}px`;
+        heroMorph.style.left = `${to.left}px`;
+        heroMorph.style.width = `${to.width}px`;
+        heroMorph.style.height = `${to.height}px`;
+        heroMorph.style.borderRadius = '0px';
+
+        pageHome.style.transform = 'scale(0.95)';
+        homeScrim.style.opacity = '0.85';
+        pageDetails.style.opacity = '1';
+        pageDetails.style.transform = 'translate3d(0, 0, 0) scale(1)';
+
+        staggerItems.forEach((el, i) => {
+          const delay = Math.round(ms * 0.25 + i * 55 * speedMult);
+          el.style.transition = `opacity ${Math.round(ms * 0.65)}ms ease ${delay}ms, transform ${Math.round(ms * 0.75)}ms ${heroEase} ${delay}ms`;
+          el.style.opacity = '1';
+          el.style.transform = 'translate3d(0, 0, 0)';
+        });
+
+        setTimeout(() => {
+          if (isOpen) {
+            heroMorph.style.transition = 'opacity 140ms ease';
+            heroMorph.style.opacity = '0';
+          }
+        }, ms);
+      } else if (currentAnim === 'zoom') {
+        pageHome.style.transform = 'scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.borderRadius = '20px';
+        pageDetails.style.opacity = '0';
+        pageDetails.style.transform = 'translate3d(0, 32px, 0) scale(0.93)';
+
+        void pageDetails.offsetWidth;
+
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}, opacity ${Math.round(ms * 0.7)}ms ease, border-radius ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'scale(0.94)';
+        homeScrim.style.opacity = '0.9';
+        pageDetails.style.opacity = '1';
+        pageDetails.style.borderRadius = '0px';
+        pageDetails.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      } else if (currentAnim === 'sheet') {
+        pageHome.style.transform = 'scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.opacity = '1';
+        pageDetails.style.borderRadius = '28px 28px 0 0';
+        pageDetails.style.transform = 'translate3d(0, 100%, 0)';
+
+        void pageDetails.offsetWidth;
+
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}, border-radius ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'scale(0.945) translate3d(0, -6px, 0)';
+        homeScrim.style.opacity = '1';
+        pageDetails.style.borderRadius = '0px';
+        pageDetails.style.transform = 'translate3d(0, 0, 0)';
+      }
+
+      setTimeout(() => { isAnimating = false; }, ms + 80);
+    }
+
+    function closeDetails() {
+      if (isAnimating || !isOpen) return;
+      isAnimating = true;
+      isOpen = false;
+      toggleBtn.textContent = 'Open Property →';
+      statusBar.classList.remove('light');
+
+      const info = animInfo[currentAnim];
+      const ms = Math.round(info.baseMs * 0.88 * speedMult);
+      const ease = info.ease;
+
+      if (currentAnim === 'parallax') {
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.transform = 'translate3d(100%, 0, 0)';
+      } else if (currentAnim === 'hero') {
+        const cardImg = document.getElementById(`cardImg${activeCardIdx}`);
+        const to = getRelRect(cardImg);
+
+        resetTransitions();
+        heroMorph.innerHTML = properties[activeCardIdx].art;
+        heroMorph.style.top = '0px';
+        heroMorph.style.left = '0px';
+        heroMorph.style.width = `${viewport.clientWidth}px`;
+        heroMorph.style.height = '270px';
+        heroMorph.style.borderRadius = '0px';
+        heroMorph.style.opacity = '1';
+
+        void heroMorph.offsetWidth;
+
+        heroMorph.style.transition = `top ${ms}ms ${ease}, left ${ms}ms ${ease}, width ${ms}ms ${ease}, height ${ms}ms ${ease}, border-radius ${ms}ms ${ease}, opacity 160ms ease ${Math.round(ms * 0.72)}ms`;
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `opacity ${Math.round(ms * 0.55)}ms ease, transform ${ms}ms ${ease}`;
+
+        heroMorph.style.top = `${to.top}px`;
+        heroMorph.style.left = `${to.left}px`;
+        heroMorph.style.width = `${to.width}px`;
+        heroMorph.style.height = `${to.height}px`;
+        heroMorph.style.borderRadius = '18px 18px 0 0';
+        heroMorph.style.opacity = '0';
+
+        pageHome.style.transform = 'scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.opacity = '0';
+        pageDetails.style.transform = 'translate3d(0, 12px, 0) scale(0.985)';
+      } else if (currentAnim === 'zoom') {
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}, opacity ${Math.round(ms * 0.65)}ms ease, border-radius ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'scale(1)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.opacity = '0';
+        pageDetails.style.borderRadius = '20px';
+        pageDetails.style.transform = 'translate3d(0, 28px, 0) scale(0.93)';
+      } else if (currentAnim === 'sheet') {
+        pageHome.style.transition = `transform ${ms}ms ${ease}`;
+        homeScrim.style.transition = `opacity ${ms}ms ease`;
+        pageDetails.style.transition = `transform ${ms}ms ${ease}, border-radius ${ms}ms ${ease}`;
+
+        pageHome.style.transform = 'scale(1) translate3d(0, 0, 0)';
+        homeScrim.style.opacity = '0';
+        pageDetails.style.borderRadius = '28px 28px 0 0';
+        pageDetails.style.transform = 'translate3d(0, 100%, 0)';
+      }
+
+      setTimeout(() => {
+        if (!isOpen) {
+          pageDetails.classList.remove('is-visible');
+          heroMorph.style.opacity = '0';
+        }
+        isAnimating = false;
+      }, ms + 60);
+    }
+
+    // Event wiring
+    document.querySelectorAll('.anim-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.anim-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        currentAnim = card.dataset.anim;
+        renderInfo();
+        if (isOpen) {
+          closeDetails();
+          setTimeout(() => openDetails(activeCardIdx), Math.round(animInfo[currentAnim].baseMs * speedMult) + 120);
+        } else {
+          openDetails(activeCardIdx);
+        }
+      });
+    });
+
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        speedMult = Number(btn.dataset.speed);
+        renderInfo();
+      });
+    });
+
+    document.querySelectorAll('.prop-card').forEach(card => {
+      card.addEventListener('click', () => openDetails(Number(card.dataset.id)));
+    });
+
+    document.getElementById('backBtn').addEventListener('click', closeDetails);
+
+    toggleBtn.addEventListener('click', () => {
+      if (isOpen) closeDetails();
+      else openDetails(activeCardIdx);
+    });
+
+    replayBtn.addEventListener('click', () => {
+      if (isOpen) {
+        closeDetails();
+        setTimeout(() => openDetails(activeCardIdx), Math.round(animInfo[currentAnim].baseMs * speedMult) + 120);
+      } else {
+        openDetails(activeCardIdx);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDetails();
+      const map = { '1': 'parallax', '2': 'hero', '3': 'zoom', '4': 'sheet' };
+      if (map[e.key]) {
+        document.querySelector(`.anim-card[data-anim="${map[e.key]}"]`)?.click();
+      }
+    });
+
+    // Init
+    fillDetails(0);
+    renderInfo();
+  </script>
+</body>
+</html>

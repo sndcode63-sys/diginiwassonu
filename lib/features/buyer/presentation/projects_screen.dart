@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/api_service.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/storage/storage_service.dart';
+import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_adaptive_back_button.dart';
 import '../../../core/widgets/app_image.dart';
 import '../controllers/buyer_home_controller.dart';
@@ -98,7 +99,7 @@ class _ProjectsListScreenState extends State<ProjectsListScreen> {
 
   Widget _buildBody() {
     if (_isLoading && _projects.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: _green));
+      return AppSkeleton.propertyList(count: 4, cardHeight: 150.h);
     }
 
     if (_error != null && _projects.isEmpty) {
@@ -498,7 +499,7 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
 
   Widget _buildBody() {
     if (_isLoading && _project == null) {
-      return const Center(child: CircularProgressIndicator(color: _green));
+      return AppSkeleton.propertyList(count: 3, cardHeight: 180.h);
     }
 
     if (_error != null) {
@@ -556,7 +557,7 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
 
     final project = _project;
     if (project == null) {
-      return const Center(child: CircularProgressIndicator(color: _green));
+      return AppSkeleton.propertyList(count: 3, cardHeight: 180.h);
     }
 
     final properties = project.properties ?? const <Map<String, dynamic>>[];

@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/utils/shimmer.dart';
 import '../../../core/widgets/app_image.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../partner/models/partner_models.dart';
@@ -301,7 +302,7 @@ class _SellerBoostPropertyScreenState extends State<SellerBoostPropertyScreen> {
       body: Obx(() {
         final plans = _controller.propertyPromotionPlans;
         if (_controller.promotionPlansLoading.value && plans.isEmpty) {
-          return const Center(child: CircularProgressIndicator(color: _teal));
+          return AppSkeleton.propertyList(count: 3, cardHeight: 120.h);
         }
 
         final selectedPlan = plans.isNotEmpty
